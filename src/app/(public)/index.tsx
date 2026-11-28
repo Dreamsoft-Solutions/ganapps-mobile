@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { type ReactElement, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   ScrollView,
@@ -23,7 +23,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
+import {
+  GlassBackdrop,
+  GlassBackdropTarget,
+  useGlassBackdropControls,
+  useLiveGlassEnabled,
+} from '@/components/common/GlassBackdrop';
 import { Lobe } from '@/components/common/Lobe';
 import { LogoWithText } from '@/components/common/LogoWithText';
 import { Text } from '@/components/common/Text';
@@ -177,10 +184,15 @@ function Headline({ slide, index, scrollX, pageWidth, settled, onHeight }: Headl
  * short fade. The copy and the ways in grow with the text size setting and scroll if they ever run
  * out of room under the logo.
  *
+ * The stage (photo and scrims) is the glass backdrop. It is captured once the entrance settles and
+ * again on a theme change, so the glass buttons draw Solid while they fade in, then refract the photo.
+ * There is one slide; more slides would need a capture on every page change.
+ *
  * @returns The Welcome screen.
  */
-export default function WelcomeScreen(): ReactElement {
+function Welcome(): ReactElement {
   const router = useRouter();
+  const backdrop = useGlassBackdropControls();
   const theme = useResolvedTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -214,15 +226,41 @@ export default function WelcomeScreen(): ReactElement {
     };
   }, [reveal]);
 
+  /** True once the entrance has settled, so a theme change knows the stage is fully drawn. */
+  const settled = useRef<boolean>(false);
+  const settle = useCallback((): void => {
+    settled.current = true;
+    backdrop?.capture();
+  }, [backdrop]);
+
   useEffect((): (() => void) | undefined => {
     if (!shown) return undefined;
     const duration = reduced ? REDUCED_FADE_MS : ENTRANCE_MS;
     setWelcomeShown(true);
-    clock.set(withTiming(duration, { duration, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
+    clock.set(
+      withTiming(
+        duration,
+        { duration, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
+        (finished?: boolean): void => {
+          'worklet';
+          if (finished === true) scheduleOnRN(settle);
+        },
+      ),
+    );
     return (): void => {
       setWelcomeShown(false);
     };
-  }, [shown, clock, reduced, setWelcomeShown]);
+  }, [shown, clock, reduced, setWelcomeShown, settle]);
+
+  useEffect((): (() => void) | undefined => {
+    if (!settled.current) return undefined;
+    const frame = requestAnimationFrame((): void => {
+      backdrop?.capture();
+    });
+    return (): void => {
+      cancelAnimationFrame(frame);
+    };
+  }, [theme, backdrop]);
 
   const socialError = social.error;
   useEffect((): void => {
@@ -347,27 +385,29 @@ export default function WelcomeScreen(): ReactElement {
       <Lobe {...topRightLobe} />
       <Lobe {...bottomLeftLobe} />
 
-      <Animated.View style={[StyleSheet.absoluteFill, stageMotion]}>
-        <OnboardingStage
-          slides={ONBOARDING_SLIDES}
-          scrollX={scrollX}
-          pageWidth={width}
-          height={height}
-          onIndexChange={setActiveIndex}
-        />
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={topScrimStyle}
-        />
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={bottomScrimStyle}
-        />
-      </Animated.View>
+      <GlassBackdropTarget style={StyleSheet.absoluteFill}>
+        <Animated.View style={[StyleSheet.absoluteFill, stageMotion]}>
+          <OnboardingStage
+            slides={ONBOARDING_SLIDES}
+            scrollX={scrollX}
+            pageWidth={width}
+            height={height}
+            onIndexChange={setActiveIndex}
+          />
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={topScrimStyle}
+          />
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={bottomScrimStyle}
+          />
+        </Animated.View>
+      </GlassBackdropTarget>
 
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lockupMotion]}>
         <BrandLockup progress={lockupProgress} onLogoDisplay={reveal} />
@@ -378,7 +418,13 @@ export default function WelcomeScreen(): ReactElement {
       </Animated.View>
 
       <Animated.View onLayout={handleBlockLayout} style={[blockFrameStyle, blockMotion]}>
-        <ScrollView bounces={false} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScroll={backdrop?.remeasure}
+        >
           <View pointerEvents="none" style={headlineBlockStyle}>
             {ONBOARDING_SLIDES.map(
               (slide: OnboardingSlide, index: number): ReactElement => (
@@ -406,5 +452,19 @@ export default function WelcomeScreen(): ReactElement {
         </ScrollView>
       </Animated.View>
     </View>
+  );
+}
+
+/**
+ * The Welcome screen inside its own glass backdrop, so its glass buttons refract the photo. It sits
+ * outside the tabs layout, which holds the app's other backdrop.
+ *
+ * @returns The Welcome screen.
+ */
+export default function WelcomeScreen(): ReactElement {
+  return (
+    <GlassBackdrop enabled={useLiveGlassEnabled()}>
+      <Welcome />
+    </GlassBackdrop>
   );
 }
