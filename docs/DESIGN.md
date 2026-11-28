@@ -435,8 +435,9 @@ Solid is the baseline, and the live tier falls back to it. `Glass` picks in this
 
 How live glass works (ADR 0010):
 
-- There is one `GlassBackdrop`, in the tabs layout, so the tab island shares the map's capture. The
-  screen that owns the backdrop, today the home map, wraps only that view in `GlassBackdropTarget`.
+- The signed-in app has one `GlassBackdrop`, in the tabs layout, so the tab island shares the map's
+  capture. Welcome, outside the tabs, has its own over the photo stage. The screen that owns a
+  backdrop wraps only its backdrop view (the map, the Welcome photo and scrims) in `GlassBackdropTarget`.
   Never wrap a view that holds glass: the capture would include the glass. Screens that are not over
   the target are fenced with `NoGlassBackdrop` (`screenLayout`), and the frame is dropped while no
   target is mounted.
@@ -467,8 +468,10 @@ draw live glass. The map notices carry sentences and errors, so they sit on `sol
 The one `GlassBackdrop` lives in the tabs layout, so the tab island refracts the same map capture
 while the Map tab shows its map, and draws Solid on the other tabs and while it hides. Every other tab
 and every screen pushed over the map is fenced with `NoGlassBackdrop` (`screenLayout`), so their panes
-draw Solid. Feed cards are glass over their own blurred cover (see Card). Compose every control from
-`Glass`, `Capsule` and `PressableScale`.
+draw Solid. Feed cards are glass over their own blurred cover (see Card). On Welcome, Continue with
+Google refracts the photo once the entrance settles (Sign up with Email stays the green `Capsule`); the
+auth screens have no backdrop, so their glass buttons draw Solid. Compose every control from `Glass`,
+`Capsule` and `PressableScale`.
 
 How the Solid recipe is drawn in React Native:
 
