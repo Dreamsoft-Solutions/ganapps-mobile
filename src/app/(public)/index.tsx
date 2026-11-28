@@ -228,10 +228,11 @@ function Welcome(): ReactElement {
 
   /** True once the entrance has settled, so a theme change knows the stage is fully drawn. */
   const settled = useRef<boolean>(false);
+  const capture = backdrop?.capture;
   const settle = useCallback((): void => {
     settled.current = true;
-    backdrop?.capture();
-  }, [backdrop]);
+    capture?.();
+  }, [capture]);
 
   useEffect((): (() => void) | undefined => {
     if (!shown) return undefined;
