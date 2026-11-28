@@ -425,6 +425,8 @@ const imageSends: {
   stored: StoredImageMessage[];
   clientMessageIds: string[];
   holdNext: Promise<void> | null;
+  processNext: boolean;
+  processing: StoredImageMessage | null;
 } = {
   failNext: false,
   loseNextResponse: false,
@@ -433,9 +435,35 @@ const imageSends: {
   stored: [],
   clientMessageIds: [],
   holdNext: null,
+  processNext: false,
+  processing: null,
 };
 
 /** Rejects an upload the way the server does when its client message ID already belongs to a message. */
+/** Rejects an upload the way the server does while it is still processing this user's earlier photo. */
+function imagesBusy(config: InternalAxiosRequestConfig): never {
+  const response: AxiosResponse = {
+    config,
+    data: {
+      success: false,
+      statusCode: 503,
+      errorCode: 'MEDIA_CAPACITY_EXCEEDED',
+      message: 'Image processing is busy. Try again shortly.',
+      details: { retryAfterSeconds: 1 },
+    },
+    status: 503,
+    statusText: 'Service Unavailable',
+    headers: {},
+  };
+  throw new AxiosError('Request failed with status code 503', AxiosError.ERR_BAD_RESPONSE, config, undefined, response);
+}
+
+/** Ends the server's processing of the earlier upload, storing its message unless the upload was cut off. */
+function finishProcessing(arrives: boolean): void {
+  if (arrives && imageSends.processing) imageSends.stored.unshift(imageSends.processing);
+  imageSends.processing = null;
+}
+
 function clientMessageIdReused(config: InternalAxiosRequestConfig): never {
   const response: AxiosResponse = {
     config,
@@ -479,9 +507,15 @@ function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
         imageSends.failNext = false;
         throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
       }
+      if (imageSends.processing) imagesBusy(config);
       const form = config.data as FormData;
       const conversationId: string = request.includes('direct') ? 'thread-1' : 'event-thread';
       const message: StoredImageMessage = sentImage(conversationId, String(form.get('clientMessageId')));
+      if (imageSends.processNext) {
+        imageSends.processNext = false;
+        imageSends.processing = message;
+        throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
+      }
       const reuse: typeof imageSends.reuseNext = imageSends.reuseNext;
       imageSends.reuseNext = null;
       if (reuse === 'already-stored') imageSends.stored.unshift(message);
@@ -565,6 +599,8 @@ afterEach((): void => {
   imageSends.stored = [];
   imageSends.clientMessageIds = [];
   imageSends.holdNext = null;
+  imageSends.processNext = false;
+  imageSends.processing = null;
 });
 
 /** Lets pending requests, renders and effects finish before asserting that nothing more happened. */
@@ -764,6 +800,59 @@ describe.each([
     expect(runtime.shownImageErrors.size).toBe(0);
   });
 
+  it('checks the thread before resending, so a photo that arrived while the app was away is not uploaded again', async (): Promise<void> => {
+    await readyPhoto(Component);
+
+    moveApp('background');
+    imageSends.loseNextResponse = true;
+    await composer().sendImage();
+    await settle();
+    moveApp('active');
+
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
+    await settle();
+    expect(imageSends.attempts).toBe(1);
+    expect(runtime.shownImageErrors.size).toBe(0);
+  });
+
+  it('keeps the photo sending without a busy message while the server is still processing it', async (): Promise<void> => {
+    await readyPhoto(Component);
+
+    moveApp('background');
+    imageSends.processNext = true;
+    await composer().sendImage();
+    await settle();
+    moveApp('active');
+    await vi.waitFor((): void => expect(imageSends.attempts).toBe(2));
+    await settle();
+    expect(composer().imageDraft?.status).toBe('checking');
+    expect(runtime.shownImageErrors.size).toBe(0);
+
+    finishProcessing(true);
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull(), { timeout: 5000 });
+    expect(imageSends.attempts).toBe(2);
+    expect(imageSends.stored).toHaveLength(1);
+    expect(runtime.shownImageErrors.size).toBe(0);
+  });
+
+  it('sends the photo once the server is free, when its earlier upload was cut off', async (): Promise<void> => {
+    const draft: ChatImageDraft = await readyPhoto(Component);
+
+    moveApp('background');
+    imageSends.processNext = true;
+    await composer().sendImage();
+    await settle();
+    moveApp('active');
+    await vi.waitFor((): void => expect(imageSends.attempts).toBe(2));
+
+    finishProcessing(false);
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull(), { timeout: 5000 });
+    expect(imageSends.attempts).toBe(3);
+    expect(new Set(imageSends.clientMessageIds)).toEqual(new Set([draft.clientMessageId]));
+    expect(imageSends.stored).toHaveLength(1);
+    expect(runtime.shownImageErrors.size).toBe(0);
+  });
+
   it('asks for the photo again when its ID belongs to a message that is not in the thread', async (): Promise<void> => {
     await openComposer(Component);
     pickRecentIphonePhoto();
@@ -887,4 +976,21 @@ describe.each([
     expect(composer().imageDraft).toBeNull();
     expect(runtime.savedImages).toBe(0);
   });
+});
+
+it('shows the busy state once the server is still busy after four quiet waits', async (): Promise<void> => {
+  await readyPhoto(EventChatComposer);
+
+  moveApp('background');
+  imageSends.processNext = true;
+  await composer().sendImage();
+  await settle();
+  moveApp('active');
+
+  await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('retryable-failure'), { timeout: 25_000 });
+  expect(imageSends.attempts).toBe(6);
+  expect(runtime.shownImageErrors.size).toBe(1);
+  expect([...runtime.shownImageErrors][0]).toMatchObject({ errorCode: 'MEDIA_CAPACITY_EXCEEDED' });
+  await settle();
+  expect(imageSends.attempts).toBe(6);
 });

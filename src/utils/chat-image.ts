@@ -1,5 +1,12 @@
 import type * as ImagePicker from 'expo-image-picker';
-import type { ChatImageAsset, ChatImageDraft, ChatImageMimeType, ChatMessage } from '@/types/chat.types';
+import type {
+  ChatImageAsset,
+  ChatImageDraft,
+  ChatImageForegroundRetry,
+  ChatImageMimeType,
+  ChatMessage,
+  ChatMessagesPage,
+} from '@/types/chat.types';
 
 /** Maximum input size accepted by the DS-97 multipart image endpoint. */
 export const CHAT_IMAGE_MAX_BYTES: number = 5 * 1024 * 1024;
@@ -216,6 +223,22 @@ export function isChatImageMessageInThread(
 }
 
 /**
+ * Returns whether refetched thread pages hold the message an image draft creates.
+ *
+ * @param clientMessageId - Client message ID of the composer's image draft
+ * @param pages - Pages from a thread refetch, when it returned any
+ * @returns Whether the draft's message is in those pages
+ */
+export function isChatImageMessageInPages(
+  clientMessageId: string,
+  pages: ReadonlyArray<ChatMessagesPage> | undefined,
+): boolean {
+  return (
+    pages?.some((page: ChatMessagesPage): boolean => isChatImageMessageInThread(clientMessageId, page.items)) ?? false
+  );
+}
+
+/**
  * Identifies an image send rejected because its client ID belongs to another request.
  *
  * @param error - Normalized image-send failure
@@ -257,26 +280,42 @@ export function isRetryableChatImageError(error: Error): boolean {
   return status === undefined || (typeof status === 'number' && status >= 500);
 }
 
+/** Busy answers a held photo waits out quietly, doubling the server's retry-after each time (2, 4, 8, 16 s). */
+export const CHAT_IMAGE_QUIET_BUSY_RETRIES: number = 4;
+
 /**
- * Decides whether an image-send failure waits for the app to be active and is then retried once.
+ * Plans the next quiet resend of a photo whose send failed, or returns `null` to show the failure.
  *
- * The upload is an ordinary request, so iOS drops it when it suspends the app; a failure while the
- * app was away says nothing about the user's connection. A failure with a server retry-after keeps
- * its countdown, and a failed automatic retry is shown, so a send is held at most once.
+ * The upload is an ordinary request, so iOS drops it when it suspends the app, and a failure while
+ * the app was away says nothing about the user's connection: the photo waits until the app is
+ * active and is resent then. The server processes one photo per user at a time, so a resend can
+ * find it still busy with the earlier upload (`MEDIA_CAPACITY_EXCEEDED`); the photo then keeps
+ * waiting, doubling the server's retry-after, for up to {@link CHAT_IMAGE_QUIET_BUSY_RETRIES}
+ * answers. Any other failure of a resend is shown, so a photo that cannot reach the server gets
+ * exactly one automatic retry.
  *
+ * @param held - Held retry the failed attempt came from, or `null` for a send the user started
+ * @param draft - Draft whose send failed
  * @param error - Normalized image-send failure
  * @param appWasAway - Whether the app left the foreground during the send or is not active now
- * @param isAutomaticRetry - Whether the failed attempt was itself the automatic retry
- * @returns Whether to keep the draft sending and retry it when the app is active
+ * @param now - Current time in epoch milliseconds
+ * @returns The next held retry, or `null` when the composer should show the failure
  */
-export function shouldRetryChatImageInForeground(
+export function planChatImageQuietRetry(
+  held: ChatImageForegroundRetry | null,
+  draft: ChatImageDraft,
   error: Error,
   appWasAway: boolean,
-  isAutomaticRetry: boolean,
-): boolean {
-  return (
-    appWasAway && !isAutomaticRetry && isRetryableChatImageError(error) && getChatImageRetryAfterSeconds(error) === null
-  );
+  now: number,
+): ChatImageForegroundRetry | null {
+  const retryAfterSeconds: number | null = getChatImageRetryAfterSeconds(error);
+  if (appWasAway && isRetryableChatImageError(error) && retryAfterSeconds === null) {
+    return { draft, error, busyRetries: held?.busyRetries ?? 0, retryAt: now };
+  }
+  if (!held || getChatImageErrorCode(error) !== 'MEDIA_CAPACITY_EXCEEDED' || retryAfterSeconds === null) return null;
+  const busyRetries: number = held.busyRetries + 1;
+  if (busyRetries > CHAT_IMAGE_QUIET_BUSY_RETRIES) return null;
+  return { draft, error, busyRetries, retryAt: now + retryAfterSeconds * 1000 * 2 ** (busyRetries - 1) };
 }
 
 /**

@@ -61,10 +61,14 @@ export interface ChatImageDraft {
   retryAfterUntil?: number;
 }
 
-/** Image send that failed while the app was away, held for one retry when the app is active again. */
+/** Image send held after a failure while the app was away, resent quietly once the app is active. */
 export interface ChatImageForegroundRetry {
   draft: ChatImageDraft;
   error: Error;
+  /** Busy answers from the server already waited out for this send. */
+  busyRetries: number;
+  /** Earliest time the next resend may start, in epoch milliseconds. */
+  retryAt: number;
 }
 
 /** Server reasons a readable Event Chat cannot accept new messages (precedence order). */
