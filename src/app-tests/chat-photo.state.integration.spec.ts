@@ -391,12 +391,36 @@ function sentImage(conversationId: string, clientMessageId: string): unknown {
 }
 
 /** Fake image endpoint: counts uploads, keeps what it stored, and can fail before or after storing. */
-const imageSends: { failNext: boolean; loseNextResponse: boolean; attempts: number; stored: unknown[] } = {
+const imageSends: {
+  failNext: boolean;
+  loseNextResponse: boolean;
+  reuseNext: 'already-stored' | 'other-image' | null;
+  attempts: number;
+  stored: unknown[];
+} = {
   failNext: false,
   loseNextResponse: false,
+  reuseNext: null,
   attempts: 0,
   stored: [],
 };
+
+/** Rejects an upload the way the server does when its client message ID already belongs to a message. */
+function clientMessageIdReused(config: InternalAxiosRequestConfig): never {
+  const response: AxiosResponse = {
+    config,
+    data: {
+      success: false,
+      statusCode: 409,
+      errorCode: 'CLIENT_MESSAGE_ID_REUSED',
+      message: 'Client message ID is already in use',
+    },
+    status: 409,
+    statusText: 'Conflict',
+    headers: {},
+  };
+  throw new AxiosError('Request failed with status code 409', AxiosError.ERR_BAD_REQUEST, config, undefined, response);
+}
 
 function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
   const request = `${config.method} ${config.url}`;
@@ -427,6 +451,10 @@ function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
       const form = config.data as FormData;
       const conversationId: string = request.includes('direct') ? 'thread-1' : 'event-thread';
       const message: unknown = sentImage(conversationId, String(form.get('clientMessageId')));
+      const reuse: typeof imageSends.reuseNext = imageSends.reuseNext;
+      imageSends.reuseNext = null;
+      if (reuse === 'already-stored') imageSends.stored.unshift(message);
+      if (reuse) clientMessageIdReused(config);
       imageSends.stored.unshift(message);
       if (imageSends.loseNextResponse) {
         imageSends.loseNextResponse = false;
@@ -489,6 +517,7 @@ afterEach((): void => {
   runtime.composer = null;
   imageSends.failNext = false;
   imageSends.loseNextResponse = false;
+  imageSends.reuseNext = null;
   imageSends.attempts = 0;
   imageSends.stored = [];
 });
@@ -580,6 +609,34 @@ describe.each([
     await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
     expect(composer().imagePickerError).toBeNull();
     expect(imageSends.attempts).toBe(1);
+  });
+
+  it('clears the photo quietly when the server already has its message under the same ID', async (): Promise<void> => {
+    await openComposer(Component);
+    pickRecentIphonePhoto();
+    await composer().pickImage();
+    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('ready'));
+
+    imageSends.reuseNext = 'already-stored';
+    await composer().sendImage();
+
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
+    expect(composer().imagePickerError).toBeNull();
+  });
+
+  it('asks for the photo again when its ID belongs to a message that is not in the thread', async (): Promise<void> => {
+    await openComposer(Component);
+    pickRecentIphonePhoto();
+    await composer().pickImage();
+    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('ready'));
+
+    imageSends.reuseNext = 'other-image';
+    await composer().sendImage();
+
+    await vi.waitFor((): void =>
+      expect(composer().imagePickerError?.message).toBe('This image could not be sent. Choose it again.'),
+    );
+    expect(composer().imageDraft).toBeNull();
   });
 
   it('shows a recoverable message for a file that is not a supported photo', async (): Promise<void> => {

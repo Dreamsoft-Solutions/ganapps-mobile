@@ -574,15 +574,15 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
             current?.clientMessageId === draft.clientMessageId ? null : current,
           );
         } else if (isChatImageMessageIdReused(error)) {
-          try {
-            await messagesQuery.refetch();
-          } catch {
-            // The safe reconciliation copy below remains correct if history is offline.
-          }
+          const refreshed = await messagesQuery.refetch().catch((): null => null);
+          const arrived: boolean = isChatImageMessageInThread(
+            draft.clientMessageId,
+            refreshed?.data?.pages.flatMap((page: ChatMessagesPage): ChatMessage[] => page.items) ?? [],
+          );
           setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
             current?.clientMessageId === draft.clientMessageId ? null : current,
           );
-          setImagePickerError(new Error('This image could not be sent. Choose it again.'));
+          if (!arrived) setImagePickerError(new Error('This image could not be sent. Choose it again.'));
         } else {
           setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
             updateChatImageDraftAfterFailure(current, draft, error),

@@ -622,9 +622,13 @@ export function useDirectChat(options: UseDirectChatOptions = {}): UseDirectChat
 
   const reconcileReusedImage = useCallback(
     async (clientMessageId: string): Promise<void> => {
-      if (conversationId) await messagesQuery.refetch().catch((): void => {});
+      const refreshed = conversationId ? await messagesQuery.refetch().catch((): null => null) : null;
+      const arrived: boolean = isChatImageMessageInThread(
+        clientMessageId,
+        refreshed?.data?.pages.flatMap((page: ChatMessagesPage): ChatMessage[] => page.items) ?? [],
+      );
       clearImageDraft(clientMessageId);
-      setImagePickerError(new Error('This image could not be sent. Choose it again.'));
+      if (!arrived) setImagePickerError(new Error('This image could not be sent. Choose it again.'));
     },
     [clearImageDraft, conversationId, messagesQuery.refetch],
   );
