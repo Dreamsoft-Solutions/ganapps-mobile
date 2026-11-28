@@ -62,7 +62,7 @@ export interface ChatImageDraft {
 }
 
 /** Image send held after a failure while the app was away, resent quietly once the app is active. */
-export interface ChatImageForegroundRetry {
+export interface ChatImageQuietRetry {
   draft: ChatImageDraft;
   error: Error;
   /** Busy answers from the server already waited out for this send. */

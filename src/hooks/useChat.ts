@@ -29,7 +29,7 @@ import { useAuthStore } from '@/store/auth.store';
 import { showToast } from '@/store/toast.store';
 import type {
   ChatImageDraft,
-  ChatImageForegroundRetry,
+  ChatImageQuietRetry,
   ChatMessage,
   ChatMessagesPage,
   ChatReadOnlyReason,
@@ -57,7 +57,7 @@ import {
   getChatImagePrecheckError,
   isChatImageMessageIdReused,
   isChatImageMessageInPages,
-  isChatImageMessageInThread,
+  isChatImageMessageInConversation,
   normalizeChatImageError,
   planChatImageQuietRetry,
   toChatImageAsset,
@@ -65,6 +65,9 @@ import {
 } from '@/utils/chat-image';
 import { isUserBlocked } from '@/utils/moderation';
 import { prepareUploadPhoto } from '@/utils/photo-upload';
+
+/** A quiet photo retry and the Event Chat it belongs to, so it is never sent after the user changes chats. */
+type HeldImageRetry = ChatImageQuietRetry & { ganapId: string };
 
 /** A failed in-memory send that can be retried with the same client id. */
 export interface FailedDraft {
@@ -217,7 +220,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   const [imagePickerError, setImagePickerError] = useState<Error | null>(null);
   const [imageRetryClock, setImageRetryClock] = useState<number>(Date.now());
   const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
-  const [foregroundImageRetry, setForegroundImageRetry] = useState<ChatImageForegroundRetry | null>(null);
+  const [heldImageRetry, setHeldImageRetry] = useState<HeldImageRetry | null>(null);
   const [connectionState, setConnectionState] = useState<ChatConnectionState>(chatSocketClient.getConnectionState());
   const inFlightIds = useRef<Set<string>>(new Set<string>());
   const inFlightImageIds = useRef<Set<string>>(new Set<string>());
@@ -394,7 +397,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
     setAccessRevoked(false);
     setImageDraft(null);
     setImagePickerError(null);
-    setForegroundImageRetry(null);
+    setHeldImageRetry(null);
   }, [ganapId]);
 
   useEffect((): (() => void) | undefined => {
@@ -422,7 +425,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
 
   useEffect((): void => {
     const clientMessageId: string | undefined = imageDraft?.clientMessageId;
-    if (!clientMessageId || !isChatImageMessageInThread(clientMessageId, messagesQuery.messages)) return;
+    if (!clientMessageId || !isChatImageMessageInConversation(clientMessageId, messagesQuery.messages)) return;
     setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
       current?.clientMessageId === clientMessageId ? null : current,
     );
@@ -568,7 +571,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   }, [imageDraft?.status]);
 
   const submitImage = useCallback(
-    async (draft: ChatImageDraft, held: ChatImageForegroundRetry | null = null): Promise<void> => {
+    async (draft: ChatImageDraft, held: ChatImageQuietRetry | null = null): Promise<void> => {
       if (!canSubmitChatImageDraft(draft, sessionQuery.data?.canSend === true, accessLost, inFlightImageIds.current))
         return;
       inFlightImageIds.current.add(draft.clientMessageId);
@@ -602,7 +605,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
           );
           if (!arrived) setImagePickerError(new Error('This image could not be sent. Choose it again.'));
         } else {
-          const nextRetry: ChatImageForegroundRetry | null = planChatImageQuietRetry(
+          const nextRetry: ChatImageQuietRetry | null = planChatImageQuietRetry(
             held,
             draft,
             error,
@@ -610,7 +613,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
             Date.now(),
           );
           if (nextRetry) {
-            setForegroundImageRetry(nextRetry);
+            setHeldImageRetry({ ...nextRetry, ganapId });
           } else {
             setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
               updateChatImageDraftAfterFailure(current, draft, error),
@@ -626,7 +629,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   );
 
   const resendHeldImage = useCallback(
-    async (held: ChatImageForegroundRetry): Promise<void> => {
+    async (held: ChatImageQuietRetry): Promise<void> => {
       const refreshed = await messagesQuery.refetch().catch((): null => null);
       if (isChatImageMessageInPages(held.draft.clientMessageId, refreshed?.data?.pages)) return;
       if (
@@ -643,20 +646,30 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   );
 
   useEffect((): (() => void) | undefined => {
-    if (!foregroundImageRetry || appState !== 'active') return undefined;
-    const held: ChatImageForegroundRetry = foregroundImageRetry;
+    if (!heldImageRetry || heldImageRetry.ganapId !== ganapId || appState !== 'active') return undefined;
+    if (!accessLost && sessionQuery.data?.canSend !== true) return undefined;
+    const held: ChatImageQuietRetry = heldImageRetry;
     const stillSending: boolean =
       imageDraft?.clientMessageId === held.draft.clientMessageId &&
-      !isChatImageMessageInThread(held.draft.clientMessageId, messagesQuery.messages);
+      !isChatImageMessageInConversation(held.draft.clientMessageId, messagesQuery.messages);
     const timer: ReturnType<typeof setTimeout> = setTimeout(
       (): void => {
-        setForegroundImageRetry(null);
+        setHeldImageRetry(null);
         if (stillSending) void resendHeldImage(held);
       },
       stillSending ? Math.max(0, held.retryAt - Date.now()) : 0,
     );
     return (): void => clearTimeout(timer);
-  }, [appState, foregroundImageRetry, imageDraft?.clientMessageId, messagesQuery.messages, resendHeldImage]);
+  }, [
+    accessLost,
+    appState,
+    ganapId,
+    heldImageRetry,
+    imageDraft?.clientMessageId,
+    messagesQuery.messages,
+    resendHeldImage,
+    sessionQuery.data?.canSend,
+  ]);
 
   const imageRetryAfterSeconds: number | null = imageDraft?.retryAfterUntil
     ? Math.max(0, Math.ceil((imageDraft.retryAfterUntil - imageRetryClock) / 1000))

@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import type { ImagePickerAsset, ImagePickerResult } from 'expo-image-picker';
-import { createElement, type ReactElement } from 'react';
+import { createElement, type ReactElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axiosInstance } from '@/api/axios-instance';
@@ -33,12 +33,13 @@ const runtime = vi.hoisted(() => ({
   peakLiveImages: 0,
   composer: null as unknown,
   shownImageErrors: new Set<Error>(),
+  setFirstSendAllowed: null as ((allowed: boolean) => void) | null,
 }));
 
 type FakeAppState = 'active' | 'inactive' | 'background';
 
 /** The app's foreground state, which the tests move the way iOS does when the user leaves and returns. */
-const appState = vi.hoisted(() => ({
+const appState: { current: FakeAppState; listeners: Set<(state: FakeAppState) => void> } = vi.hoisted(() => ({
   current: 'active' as FakeAppState,
   listeners: new Set<(state: FakeAppState) => void>(),
 }));
@@ -439,7 +440,6 @@ const imageSends: {
   processing: null,
 };
 
-/** Rejects an upload the way the server does when its client message ID already belongs to a message. */
 /** Rejects an upload the way the server does while it is still processing this user's earlier photo. */
 function imagesBusy(config: InternalAxiosRequestConfig): never {
   const response: AxiosResponse = {
@@ -464,6 +464,7 @@ function finishProcessing(arrives: boolean): void {
   imageSends.processing = null;
 }
 
+/** Rejects an upload the way the server does when its client message ID already belongs to a message. */
 function clientMessageIdReused(config: InternalAxiosRequestConfig): never {
   const response: AxiosResponse = {
     config,
@@ -500,7 +501,8 @@ function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
     case 'get /direct/conversations/thread-1/messages':
       return respond(config, { items: [...imageSends.stored], nextCursor: null });
     case 'post /ganaps/ganap-1/chat/messages':
-    case 'post /direct/conversations/thread-1/messages': {
+    case 'post /direct/conversations/thread-1/messages':
+    case 'post /friends/friend-1/direct/messages': {
       imageSends.attempts += 1;
       imageSends.clientMessageIds.push(String((config.data as FormData).get('clientMessageId')));
       if (imageSends.failNext) {
@@ -555,6 +557,16 @@ function DirectChatComposer(): null {
   return null;
 }
 
+/** Direct Chat with a friend before any message, whose send permission the screen grants once the conversation list settles. */
+function FirstDirectChatComposer(): null {
+  const [sendAllowed, setSendAllowed] = useState<boolean>(true);
+  runtime.setFirstSendAllowed = setSendAllowed;
+  const chat = useDirectChat({ friendUserId: friend.userId, friend, canSend: sendAllowed, focused: true });
+  if (chat.imageDraft?.error) runtime.shownImageErrors.add(chat.imageDraft.error);
+  runtime.composer = { ...chat, canSend: true } satisfies PhotoComposer;
+  return null;
+}
+
 function composer(): PhotoComposer {
   if (!runtime.composer) throw new Error('Chat composer is not mounted');
   return runtime.composer as PhotoComposer;
@@ -591,6 +603,7 @@ afterEach((): void => {
   runtime.peakLiveImages = 0;
   runtime.composer = null;
   runtime.shownImageErrors.clear();
+  runtime.setFirstSendAllowed = null;
   appState.current = 'active';
   imageSends.failNext = false;
   imageSends.loseNextResponse = false;
@@ -697,7 +710,7 @@ describe.each([
     expect(imageSends.attempts).toBe(2);
   });
 
-  it('clears the photo once its message is in the thread, even though the send response was lost', async (): Promise<void> => {
+  it('clears the photo once its message is in the conversation, even though the send response was lost', async (): Promise<void> => {
     await openComposer(Component);
     pickRecentIphonePhoto();
     await composer().pickImage();
@@ -800,7 +813,7 @@ describe.each([
     expect(runtime.shownImageErrors.size).toBe(0);
   });
 
-  it('checks the thread before resending, so a photo that arrived while the app was away is not uploaded again', async (): Promise<void> => {
+  it('checks the conversation before resending, so a photo that arrived while the app was away is not uploaded again', async (): Promise<void> => {
     await readyPhoto(Component);
 
     moveApp('background');
@@ -853,7 +866,7 @@ describe.each([
     expect(runtime.shownImageErrors.size).toBe(0);
   });
 
-  it('asks for the photo again when its ID belongs to a message that is not in the thread', async (): Promise<void> => {
+  it('asks for the photo again when its ID belongs to a message that is not in the conversation', async (): Promise<void> => {
     await openComposer(Component);
     pickRecentIphonePhoto();
     await composer().pickImage();
@@ -993,4 +1006,25 @@ it('shows the busy state once the server is still busy after four quiet waits', 
   expect([...runtime.shownImageErrors][0]).toMatchObject({ errorCode: 'MEDIA_CAPACITY_EXCEEDED' });
   await settle();
   expect(imageSends.attempts).toBe(6);
+});
+
+it('resends a first Direct Chat photo once sending is allowed again after the app is back', async (): Promise<void> => {
+  const draft: ChatImageDraft = await readyPhoto(FirstDirectChatComposer);
+
+  moveApp('background');
+  imageSends.loseNextResponse = true;
+  await composer().sendImage();
+  await settle();
+  runtime.setFirstSendAllowed?.(false);
+  moveApp('active');
+  await settle();
+  expect(imageSends.attempts).toBe(1);
+  expect(composer().imageDraft?.status).toBe('checking');
+  expect(runtime.shownImageErrors.size).toBe(0);
+
+  runtime.setFirstSendAllowed?.(true);
+  await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
+  expect(imageSends.clientMessageIds).toEqual([draft.clientMessageId, draft.clientMessageId]);
+  expect(imageSends.stored).toHaveLength(1);
+  expect(runtime.shownImageErrors.size).toBe(0);
 });

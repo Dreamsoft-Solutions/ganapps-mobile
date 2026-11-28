@@ -2,7 +2,7 @@ import type * as ImagePicker from 'expo-image-picker';
 import type {
   ChatImageAsset,
   ChatImageDraft,
-  ChatImageForegroundRetry,
+  ChatImageQuietRetry,
   ChatImageMimeType,
   ChatMessage,
   ChatMessagesPage,
@@ -206,16 +206,16 @@ export function updateChatImageDraftAfterFailure(
 }
 
 /**
- * Returns whether a thread already holds the message an image draft creates.
+ * Returns whether a conversation's loaded messages hold the message an image draft creates.
  *
  * The server stores an image message under the draft's client message ID, so a match means the
  * photo arrived even when its send response was lost.
  *
  * @param clientMessageId - Client message ID of the composer's image draft
- * @param messages - Messages loaded for the thread
- * @returns Whether the draft's message is in the thread
+ * @param messages - Messages loaded for the conversation
+ * @returns Whether the draft's message is among them
  */
-export function isChatImageMessageInThread(
+export function isChatImageMessageInConversation(
   clientMessageId: string,
   messages: ReadonlyArray<Pick<ChatMessage, 'id'>>,
 ): boolean {
@@ -223,7 +223,7 @@ export function isChatImageMessageInThread(
 }
 
 /**
- * Returns whether refetched thread pages hold the message an image draft creates.
+ * Returns whether refetched conversation pages hold the message an image draft creates.
  *
  * @param clientMessageId - Client message ID of the composer's image draft
  * @param pages - Pages from a thread refetch, when it returned any
@@ -234,7 +234,8 @@ export function isChatImageMessageInPages(
   pages: ReadonlyArray<ChatMessagesPage> | undefined,
 ): boolean {
   return (
-    pages?.some((page: ChatMessagesPage): boolean => isChatImageMessageInThread(clientMessageId, page.items)) ?? false
+    pages?.some((page: ChatMessagesPage): boolean => isChatImageMessageInConversation(clientMessageId, page.items)) ??
+    false
   );
 }
 
@@ -302,12 +303,12 @@ export const CHAT_IMAGE_QUIET_BUSY_RETRIES: number = 4;
  * @returns The next held retry, or `null` when the composer should show the failure
  */
 export function planChatImageQuietRetry(
-  held: ChatImageForegroundRetry | null,
+  held: ChatImageQuietRetry | null,
   draft: ChatImageDraft,
   error: Error,
   appWasAway: boolean,
   now: number,
-): ChatImageForegroundRetry | null {
+): ChatImageQuietRetry | null {
   const retryAfterSeconds: number | null = getChatImageRetryAfterSeconds(error);
   if (appWasAway && isRetryableChatImageError(error) && retryAfterSeconds === null) {
     return { draft, error, busyRetries: held?.busyRetries ?? 0, retryAt: now };
