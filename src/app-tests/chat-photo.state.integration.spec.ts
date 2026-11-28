@@ -32,6 +32,15 @@ const runtime = vi.hoisted(() => ({
   liveImages: 0,
   peakLiveImages: 0,
   composer: null as unknown,
+  shownImageErrors: new Set<Error>(),
+}));
+
+type FakeAppState = 'active' | 'inactive' | 'background';
+
+/** The app's foreground state, which the tests move the way iOS does when the user leaves and returns. */
+const appState = vi.hoisted(() => ({
+  current: 'active' as FakeAppState,
+  listeners: new Set<(state: FakeAppState) => void>(),
 }));
 
 type PhotoFileFormat = 'jpeg' | 'png' | 'webp' | 'gif';
@@ -53,6 +62,17 @@ const fileHeader: (format: PhotoFileFormat) => Uint8Array = vi.hoisted(
 );
 
 vi.mock('expo-secure-store', () => ({}));
+vi.mock('react-native', () => ({
+  AppState: {
+    get currentState(): FakeAppState {
+      return appState.current;
+    },
+    addEventListener: (_type: 'change', listener: (state: FakeAppState) => void): { remove: () => void } => {
+      appState.listeners.add(listener);
+      return { remove: (): void => void appState.listeners.delete(listener) };
+    },
+  },
+}));
 vi.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: async (): Promise<unknown> => runtime.pickerResult,
 }));
@@ -376,7 +396,13 @@ function respond(config: InternalAxiosRequestConfig, data: unknown): AxiosRespon
   };
 }
 
-function sentImage(conversationId: string, clientMessageId: string): unknown {
+/** An image message as the fake server stores and returns it. */
+interface StoredImageMessage {
+  id: string;
+  [field: string]: unknown;
+}
+
+function sentImage(conversationId: string, clientMessageId: string): StoredImageMessage {
   return {
     id: clientMessageId,
     conversationId,
@@ -396,13 +422,17 @@ const imageSends: {
   loseNextResponse: boolean;
   reuseNext: 'already-stored' | 'other-image' | null;
   attempts: number;
-  stored: unknown[];
+  stored: StoredImageMessage[];
+  clientMessageIds: string[];
+  holdNext: Promise<void> | null;
 } = {
   failNext: false,
   loseNextResponse: false,
   reuseNext: null,
   attempts: 0,
   stored: [],
+  clientMessageIds: [],
+  holdNext: null,
 };
 
 /** Rejects an upload the way the server does when its client message ID already belongs to a message. */
@@ -444,18 +474,21 @@ function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
     case 'post /ganaps/ganap-1/chat/messages':
     case 'post /direct/conversations/thread-1/messages': {
       imageSends.attempts += 1;
+      imageSends.clientMessageIds.push(String((config.data as FormData).get('clientMessageId')));
       if (imageSends.failNext) {
         imageSends.failNext = false;
         throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
       }
       const form = config.data as FormData;
       const conversationId: string = request.includes('direct') ? 'thread-1' : 'event-thread';
-      const message: unknown = sentImage(conversationId, String(form.get('clientMessageId')));
+      const message: StoredImageMessage = sentImage(conversationId, String(form.get('clientMessageId')));
       const reuse: typeof imageSends.reuseNext = imageSends.reuseNext;
       imageSends.reuseNext = null;
       if (reuse === 'already-stored') imageSends.stored.unshift(message);
       if (reuse) clientMessageIdReused(config);
-      imageSends.stored.unshift(message);
+      if (!imageSends.stored.some((stored: StoredImageMessage): boolean => stored.id === message.id)) {
+        imageSends.stored.unshift(message);
+      }
       if (imageSends.loseNextResponse) {
         imageSends.loseNextResponse = false;
         throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
@@ -469,6 +502,7 @@ function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
 
 function EventChatComposer(): null {
   const chat = useChat('ganap-1');
+  if (chat.imageDraft?.error) runtime.shownImageErrors.add(chat.imageDraft.error);
   runtime.composer = { ...chat, canSend: chat.session?.canSend === true } satisfies PhotoComposer;
   return null;
 }
@@ -482,6 +516,7 @@ function DirectChatComposer(): null {
     canSend: true,
     focused: true,
   });
+  if (chat.imageDraft?.error) runtime.shownImageErrors.add(chat.imageDraft.error);
   runtime.composer = { ...chat, canSend: true } satisfies PhotoComposer;
   return null;
 }
@@ -497,8 +532,14 @@ let root: Root | null = null;
 
 beforeEach((): void => {
   useAuthStore.setState({ token: 'integration-token' });
-  axiosInstance.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> =>
-    chatServer(config);
+  axiosInstance.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+    const hold: Promise<void> | null = imageSends.holdNext;
+    if (hold && config.method === 'post' && config.url?.endsWith('/messages')) {
+      imageSends.holdNext = null;
+      await hold;
+    }
+    return chatServer(config);
+  };
 });
 
 afterEach((): void => {
@@ -515,12 +556,37 @@ afterEach((): void => {
   runtime.liveImages = 0;
   runtime.peakLiveImages = 0;
   runtime.composer = null;
+  runtime.shownImageErrors.clear();
+  appState.current = 'active';
   imageSends.failNext = false;
   imageSends.loseNextResponse = false;
   imageSends.reuseNext = null;
   imageSends.attempts = 0;
   imageSends.stored = [];
+  imageSends.clientMessageIds = [];
+  imageSends.holdNext = null;
 });
+
+/** Lets pending requests, renders and effects finish before asserting that nothing more happened. */
+async function settle(): Promise<void> {
+  await new Promise<void>((resolve: () => void): void => void setTimeout(resolve, 100));
+}
+
+/** Moves the app to the foreground or away from it, notifying the app's listeners like iOS does. */
+function moveApp(state: FakeAppState): void {
+  appState.current = state;
+  for (const listener of appState.listeners) listener(state);
+}
+
+async function readyPhoto(Component: () => null): Promise<ChatImageDraft> {
+  await openComposer(Component);
+  pickRecentIphonePhoto();
+  await composer().pickImage();
+  await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('ready'));
+  const draft: ChatImageDraft | null = composer().imageDraft;
+  if (!draft) throw new Error('Expected a ready photo draft');
+  return draft;
+}
 
 async function openComposer(Component: () => null): Promise<void> {
   const container: HTMLDivElement = document.createElement('div');
@@ -622,6 +688,80 @@ describe.each([
 
     await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
     expect(composer().imagePickerError).toBeNull();
+  });
+
+  it('sends a photo whose upload failed in the background once the app is back, without an error', async (): Promise<void> => {
+    const draft: ChatImageDraft = await readyPhoto(Component);
+
+    moveApp('background');
+    imageSends.failNext = true;
+    await composer().sendImage();
+    await settle();
+    expect(imageSends.attempts).toBe(1);
+    expect(composer().imageDraft?.status).toBe('checking');
+    expect(composer().imageDraft?.error).toBeUndefined();
+
+    moveApp('active');
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
+    expect(imageSends.clientMessageIds).toEqual([draft.clientMessageId, draft.clientMessageId]);
+    expect(runtime.shownImageErrors.size).toBe(0);
+  });
+
+  it('retries once when the app left during the upload and its failure arrives after the app is back', async (): Promise<void> => {
+    await readyPhoto(Component);
+    const upload: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    imageSends.holdNext = upload.promise;
+    imageSends.failNext = true;
+
+    const sending: Promise<void> = composer().sendImage();
+    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('checking'));
+    moveApp('inactive');
+    moveApp('background');
+    moveApp('active');
+    upload.resolve();
+    await sending;
+
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
+    expect(imageSends.attempts).toBe(2);
+    expect(runtime.shownImageErrors.size).toBe(0);
+  });
+
+  it('shows the retry state when the automatic retry fails too, and does not retry again', async (): Promise<void> => {
+    await readyPhoto(Component);
+
+    moveApp('background');
+    imageSends.failNext = true;
+    await composer().sendImage();
+    await vi.waitFor((): void => expect(imageSends.attempts).toBe(1));
+    imageSends.failNext = true;
+    moveApp('active');
+
+    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('retryable-failure'));
+    expect(imageSends.attempts).toBe(2);
+    expect(runtime.shownImageErrors.size).toBe(1);
+
+    moveApp('background');
+    moveApp('active');
+    await settle();
+    expect(imageSends.attempts).toBe(2);
+    expect(composer().imageDraft?.status).toBe('retryable-failure');
+  });
+
+  it('clears the photo without an error or a resend when it arrived but its response was lost in the background', async (): Promise<void> => {
+    await readyPhoto(Component);
+
+    moveApp('background');
+    imageSends.loseNextResponse = true;
+    await composer().sendImage();
+    await vi.waitFor((): void => expect(imageSends.attempts).toBe(1));
+    await composer().refetch();
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
+
+    moveApp('active');
+    await settle();
+    expect(imageSends.attempts).toBe(1);
+    expect(imageSends.stored).toHaveLength(1);
+    expect(runtime.shownImageErrors.size).toBe(0);
   });
 
   it('asks for the photo again when its ID belongs to a message that is not in the thread', async (): Promise<void> => {

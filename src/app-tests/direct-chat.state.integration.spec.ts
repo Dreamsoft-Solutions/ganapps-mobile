@@ -28,6 +28,9 @@ vi.mock('expo-router', () => ({
   useFocusEffect: useEffect,
 }));
 vi.mock('expo-secure-store', () => ({}));
+vi.mock('react-native', () => ({
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: (): void => {} }) },
+}));
 vi.mock('expo-image-picker', () => ({}));
 vi.mock('expo-file-system', () => ({}));
 vi.mock('expo-image-manipulator', () => ({}));

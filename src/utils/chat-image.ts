@@ -258,6 +258,28 @@ export function isRetryableChatImageError(error: Error): boolean {
 }
 
 /**
+ * Decides whether an image-send failure waits for the app to be active and is then retried once.
+ *
+ * The upload is an ordinary request, so iOS drops it when it suspends the app; a failure while the
+ * app was away says nothing about the user's connection. A failure with a server retry-after keeps
+ * its countdown, and a failed automatic retry is shown, so a send is held at most once.
+ *
+ * @param error - Normalized image-send failure
+ * @param appWasAway - Whether the app left the foreground during the send or is not active now
+ * @param isAutomaticRetry - Whether the failed attempt was itself the automatic retry
+ * @returns Whether to keep the draft sending and retry it when the app is active
+ */
+export function shouldRetryChatImageInForeground(
+  error: Error,
+  appWasAway: boolean,
+  isAutomaticRetry: boolean,
+): boolean {
+  return (
+    appWasAway && !isAutomaticRetry && isRetryableChatImageError(error) && getChatImageRetryAfterSeconds(error) === null
+  );
+}
+
+/**
  * Maps image-send failures to non-disclosing composer copy.
  *
  * @param error - Normalized image-send error

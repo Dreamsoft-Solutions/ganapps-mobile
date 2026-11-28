@@ -1,6 +1,7 @@
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, type AppStateStatus, type NativeEventSubscription } from 'react-native';
 import { BLOCKED_USERS_PAGE_SIZE, moderationAPI } from '@/api/endpoints/moderation';
 import {
   type MarkChatReadVariables,
@@ -28,6 +29,7 @@ import { useAuthStore } from '@/store/auth.store';
 import { showToast } from '@/store/toast.store';
 import type {
   ChatImageDraft,
+  ChatImageForegroundRetry,
   ChatMessage,
   ChatMessagesPage,
   ChatReadOnlyReason,
@@ -56,6 +58,7 @@ import {
   isChatImageMessageIdReused,
   isChatImageMessageInThread,
   normalizeChatImageError,
+  shouldRetryChatImageInForeground,
   toChatImageAsset,
   updateChatImageDraftAfterFailure,
 } from '@/utils/chat-image';
@@ -212,9 +215,12 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   const [isPreparingImage, setIsPreparingImage] = useState<boolean>(false);
   const [imagePickerError, setImagePickerError] = useState<Error | null>(null);
   const [imageRetryClock, setImageRetryClock] = useState<number>(Date.now());
+  const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
+  const [foregroundImageRetry, setForegroundImageRetry] = useState<ChatImageForegroundRetry | null>(null);
   const [connectionState, setConnectionState] = useState<ChatConnectionState>(chatSocketClient.getConnectionState());
   const inFlightIds = useRef<Set<string>>(new Set<string>());
   const inFlightImageIds = useRef<Set<string>>(new Set<string>());
+  const imageSendsAway = useRef<Set<string>>(new Set<string>());
   const imagePreparationInFlight = useRef<boolean>(false);
   const readCursor = useRef<ChatMessage | null>(null);
   const previousConversationId = useRef<string | null>(null);
@@ -399,6 +405,19 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
     return (): void => clearInterval(timer);
   }, [imageDraft?.retryAfterUntil]);
 
+  useEffect((): (() => void) => {
+    const subscription: NativeEventSubscription = AppState.addEventListener(
+      'change',
+      (nextState: AppStateStatus): void => {
+        if (nextState !== 'active') {
+          for (const clientMessageId of inFlightImageIds.current) imageSendsAway.current.add(clientMessageId);
+        }
+        setAppState(nextState);
+      },
+    );
+    return (): void => subscription.remove();
+  }, []);
+
   useEffect((): void => {
     const clientMessageId: string | undefined = imageDraft?.clientMessageId;
     if (!clientMessageId || !isChatImageMessageInThread(clientMessageId, messagesQuery.messages)) return;
@@ -547,7 +566,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   }, [imageDraft?.status]);
 
   const submitImage = useCallback(
-    async (draft: ChatImageDraft): Promise<void> => {
+    async (draft: ChatImageDraft, isAutomaticRetry = false): Promise<void> => {
       if (!canSubmitChatImageDraft(draft, sessionQuery.data?.canSend === true, accessLost, inFlightImageIds.current))
         return;
       inFlightImageIds.current.add(draft.clientMessageId);
@@ -583,6 +602,14 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
             current?.clientMessageId === draft.clientMessageId ? null : current,
           );
           if (!arrived) setImagePickerError(new Error('This image could not be sent. Choose it again.'));
+        } else if (
+          shouldRetryChatImageInForeground(
+            error,
+            imageSendsAway.current.has(draft.clientMessageId) || AppState.currentState !== 'active',
+            isAutomaticRetry,
+          )
+        ) {
+          setForegroundImageRetry({ draft, error });
         } else {
           setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
             updateChatImageDraftAfterFailure(current, draft, error),
@@ -590,10 +617,37 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
         }
       } finally {
         inFlightImageIds.current.delete(draft.clientMessageId);
+        imageSendsAway.current.delete(draft.clientMessageId);
       }
     },
     [accessLost, ganapId, messagesQuery.refetch, sendImageMutation, sessionQuery.data],
   );
+
+  useEffect((): void => {
+    if (!foregroundImageRetry || appState !== 'active') return;
+    setForegroundImageRetry(null);
+    const { draft, error } = foregroundImageRetry;
+    if (
+      imageDraft?.clientMessageId !== draft.clientMessageId ||
+      isChatImageMessageInThread(draft.clientMessageId, messagesQuery.messages)
+    )
+      return;
+    if (canSubmitChatImageDraft(draft, sessionQuery.data?.canSend === true, accessLost, inFlightImageIds.current)) {
+      void submitImage(draft, true);
+      return;
+    }
+    setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
+      updateChatImageDraftAfterFailure(current, draft, error),
+    );
+  }, [
+    accessLost,
+    appState,
+    foregroundImageRetry,
+    imageDraft?.clientMessageId,
+    messagesQuery.messages,
+    sessionQuery.data?.canSend,
+    submitImage,
+  ]);
 
   const imageRetryAfterSeconds: number | null = imageDraft?.retryAfterUntil
     ? Math.max(0, Math.ceil((imageDraft.retryAfterUntil - imageRetryClock) / 1000))

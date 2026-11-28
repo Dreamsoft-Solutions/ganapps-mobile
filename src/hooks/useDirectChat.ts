@@ -1,6 +1,7 @@
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, type AppStateStatus, type NativeEventSubscription } from 'react-native';
 import { BLOCKED_USERS_PAGE_SIZE, moderationAPI } from '@/api/endpoints/moderation';
 import {
   type MarkDirectReadVariables,
@@ -24,7 +25,7 @@ import {
   chatSocketClient,
 } from '@/services/chat-socket.service';
 import { useAuthStore } from '@/store/auth.store';
-import type { ChatImageDraft, ChatMessage, ChatMessagesPage } from '@/types/chat.types';
+import type { ChatImageDraft, ChatImageForegroundRetry, ChatMessage, ChatMessagesPage } from '@/types/chat.types';
 import type {
   ChatConversationSummary,
   ChatConversationSummaryPage,
@@ -50,6 +51,7 @@ import {
   isChatImageMessageIdReused,
   isChatImageMessageInThread,
   normalizeChatImageError,
+  shouldRetryChatImageInForeground,
   toChatImageAsset,
   updateChatImageDraftAfterFailure,
 } from '@/utils/chat-image';
@@ -227,9 +229,12 @@ export function useDirectChat(options: UseDirectChatOptions = {}): UseDirectChat
   const [isPreparingImage, setIsPreparingImage] = useState<boolean>(false);
   const [imagePickerError, setImagePickerError] = useState<Error | null>(null);
   const [imageRetryClock, setImageRetryClock] = useState<number>(Date.now());
+  const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
+  const [foregroundImageRetry, setForegroundImageRetry] = useState<ChatImageForegroundRetry | null>(null);
   const [connectionState, setConnectionState] = useState<ChatConnectionState>(chatSocketClient.getConnectionState());
   const inFlightIds = useRef<Set<string>>(new Set<string>());
   const inFlightImageIds = useRef<Set<string>>(new Set<string>());
+  const imageSendsAway = useRef<Set<string>>(new Set<string>());
   const imagePreparationInFlight = useRef<boolean>(false);
   const readCursor = useRef<ChatMessage | null>(null);
   const pendingReadCursor = useRef<ChatMessage | null>(null);
@@ -462,6 +467,19 @@ export function useDirectChat(options: UseDirectChatOptions = {}): UseDirectChat
     return (): void => clearInterval(timer);
   }, [imageDraft?.retryAfterUntil]);
 
+  useEffect((): (() => void) => {
+    const subscription: NativeEventSubscription = AppState.addEventListener(
+      'change',
+      (nextState: AppStateStatus): void => {
+        if (nextState !== 'active') {
+          for (const clientMessageId of inFlightImageIds.current) imageSendsAway.current.add(clientMessageId);
+        }
+        setAppState(nextState);
+      },
+    );
+    return (): void => subscription.remove();
+  }, []);
+
   useEffect((): void => {
     const clientMessageId: string | undefined = imageDraft?.clientMessageId;
     if (!clientMessageId || !isChatImageMessageInThread(clientMessageId, messagesQuery.messages)) return;
@@ -634,7 +652,7 @@ export function useDirectChat(options: UseDirectChatOptions = {}): UseDirectChat
   );
 
   const submitImage = useCallback(
-    async (draft: ChatImageDraft): Promise<void> => {
+    async (draft: ChatImageDraft, isAutomaticRetry = false): Promise<void> => {
       if (!canSubmitChatImageDraft(draft, canSend, accessLost, inFlightImageIds.current)) return;
       inFlightImageIds.current.add(draft.clientMessageId);
       setImageDraft((current): import('@/types/chat.types').ChatImageDraft | null =>
@@ -665,6 +683,14 @@ export function useDirectChat(options: UseDirectChatOptions = {}): UseDirectChat
         const error: Error = normalizeChatImageError(caughtError);
         if (isChatImageMessageIdReused(error)) {
           await reconcileReusedImage(draft.clientMessageId);
+        } else if (
+          shouldRetryChatImageInForeground(
+            error,
+            imageSendsAway.current.has(draft.clientMessageId) || AppState.currentState !== 'active',
+            isAutomaticRetry,
+          )
+        ) {
+          setForegroundImageRetry({ draft, error });
         } else {
           setImageDraft((current): import('@/types/chat.types').ChatImageDraft | null =>
             updateChatImageDraftAfterFailure(current, draft, error),
@@ -672,6 +698,7 @@ export function useDirectChat(options: UseDirectChatOptions = {}): UseDirectChat
         }
       } finally {
         inFlightImageIds.current.delete(draft.clientMessageId);
+        imageSendsAway.current.delete(draft.clientMessageId);
       }
     },
     [
@@ -686,6 +713,32 @@ export function useDirectChat(options: UseDirectChatOptions = {}): UseDirectChat
       sendImageMutation,
     ],
   );
+
+  useEffect((): void => {
+    if (!foregroundImageRetry || appState !== 'active') return;
+    setForegroundImageRetry(null);
+    const { draft, error } = foregroundImageRetry;
+    if (
+      imageDraft?.clientMessageId !== draft.clientMessageId ||
+      isChatImageMessageInThread(draft.clientMessageId, messagesQuery.messages)
+    )
+      return;
+    if (canSubmitChatImageDraft(draft, canSend, accessLost, inFlightImageIds.current)) {
+      void submitImage(draft, true);
+      return;
+    }
+    setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
+      updateChatImageDraftAfterFailure(current, draft, error),
+    );
+  }, [
+    accessLost,
+    appState,
+    canSend,
+    foregroundImageRetry,
+    imageDraft?.clientMessageId,
+    messagesQuery.messages,
+    submitImage,
+  ]);
 
   const sendImage = useCallback(async (): Promise<void> => {
     if (imageDraft?.status === 'ready') await submitImage(imageDraft);
