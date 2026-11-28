@@ -20,6 +20,7 @@ interface PhotoComposer {
   pickImage: () => Promise<void>;
   sendImage: () => Promise<void>;
   retryImage: () => Promise<void>;
+  refetch: () => Promise<void>;
 }
 
 const runtime = vi.hoisted(() => ({
@@ -389,7 +390,13 @@ function sentImage(conversationId: string, clientMessageId: string): unknown {
   };
 }
 
-const imageSends: { failNext: boolean; attempts: number } = { failNext: false, attempts: 0 };
+/** Fake image endpoint: counts uploads, keeps what it stored, and can fail before or after storing. */
+const imageSends: { failNext: boolean; loseNextResponse: boolean; attempts: number; stored: unknown[] } = {
+  failNext: false,
+  loseNextResponse: false,
+  attempts: 0,
+  stored: [],
+};
 
 function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
   const request = `${config.method} ${config.url}`;
@@ -409,7 +416,7 @@ function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
       });
     case 'get /ganaps/ganap-1/chat/messages':
     case 'get /direct/conversations/thread-1/messages':
-      return respond(config, { items: [], nextCursor: null });
+      return respond(config, { items: [...imageSends.stored], nextCursor: null });
     case 'post /ganaps/ganap-1/chat/messages':
     case 'post /direct/conversations/thread-1/messages': {
       imageSends.attempts += 1;
@@ -419,7 +426,13 @@ function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
       }
       const form = config.data as FormData;
       const conversationId: string = request.includes('direct') ? 'thread-1' : 'event-thread';
-      return respond(config, sentImage(conversationId, String(form.get('clientMessageId'))));
+      const message: unknown = sentImage(conversationId, String(form.get('clientMessageId')));
+      imageSends.stored.unshift(message);
+      if (imageSends.loseNextResponse) {
+        imageSends.loseNextResponse = false;
+        throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
+      }
+      return respond(config, message);
     }
     default:
       throw new Error(`Unexpected request: ${request}`);
@@ -475,7 +488,9 @@ afterEach((): void => {
   runtime.peakLiveImages = 0;
   runtime.composer = null;
   imageSends.failNext = false;
+  imageSends.loseNextResponse = false;
   imageSends.attempts = 0;
+  imageSends.stored = [];
 });
 
 async function openComposer(Component: () => null): Promise<void> {
@@ -549,6 +564,22 @@ describe.each([
     await composer().retryImage();
     await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
     expect(imageSends.attempts).toBe(2);
+  });
+
+  it('clears the photo once its message is in the thread, even though the send response was lost', async (): Promise<void> => {
+    await openComposer(Component);
+    pickRecentIphonePhoto();
+    await composer().pickImage();
+    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('ready'));
+
+    imageSends.loseNextResponse = true;
+    await composer().sendImage();
+    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('retryable-failure'));
+
+    await composer().refetch();
+    await vi.waitFor((): void => expect(composer().imageDraft).toBeNull());
+    expect(composer().imagePickerError).toBeNull();
+    expect(imageSends.attempts).toBe(1);
   });
 
   it('shows a recoverable message for a file that is not a supported photo', async (): Promise<void> => {

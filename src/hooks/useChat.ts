@@ -54,6 +54,7 @@ import {
   canSubmitChatImageDraft,
   getChatImagePrecheckError,
   isChatImageMessageIdReused,
+  isChatImageMessageInThread,
   normalizeChatImageError,
   toChatImageAsset,
   updateChatImageDraftAfterFailure,
@@ -397,6 +398,14 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
     }, 250);
     return (): void => clearInterval(timer);
   }, [imageDraft?.retryAfterUntil]);
+
+  useEffect((): void => {
+    const clientMessageId: string | undefined = imageDraft?.clientMessageId;
+    if (!clientMessageId || !isChatImageMessageInThread(clientMessageId, messagesQuery.messages)) return;
+    setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
+      current?.clientMessageId === clientMessageId ? null : current,
+    );
+  }, [imageDraft?.clientMessageId, messagesQuery.messages]);
 
   useEffect((): void => {
     const previous: ChatConnectionState = previousConnectionState.current;

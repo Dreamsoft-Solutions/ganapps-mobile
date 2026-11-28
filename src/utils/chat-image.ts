@@ -1,5 +1,5 @@
 import type * as ImagePicker from 'expo-image-picker';
-import type { ChatImageAsset, ChatImageDraft, ChatImageMimeType } from '@/types/chat.types';
+import type { ChatImageAsset, ChatImageDraft, ChatImageMimeType, ChatMessage } from '@/types/chat.types';
 
 /** Maximum input size accepted by the DS-97 multipart image endpoint. */
 export const CHAT_IMAGE_MAX_BYTES: number = 5 * 1024 * 1024;
@@ -196,6 +196,23 @@ export function updateChatImageDraftAfterFailure(
     error,
     retryAfterUntil: retryAfterSeconds ? Date.now() + retryAfterSeconds * 1000 : undefined,
   };
+}
+
+/**
+ * Returns whether a thread already holds the message an image draft creates.
+ *
+ * The server stores an image message under the draft's client message ID, so a match means the
+ * photo arrived even when its send response was lost.
+ *
+ * @param clientMessageId - Client message ID of the composer's image draft
+ * @param messages - Messages loaded for the thread
+ * @returns Whether the draft's message is in the thread
+ */
+export function isChatImageMessageInThread(
+  clientMessageId: string,
+  messages: ReadonlyArray<Pick<ChatMessage, 'id'>>,
+): boolean {
+  return messages.some((message: Pick<ChatMessage, 'id'>): boolean => message.id === clientMessageId);
 }
 
 /**
