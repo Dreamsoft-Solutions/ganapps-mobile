@@ -27,6 +27,8 @@ interface ScreenHeaderProps {
   large?: boolean;
   /** Content has scrolled under the header: draw the Bar and the scroll-edge fade. From `useScrollEdge`. */
   scrolled?: boolean;
+  /** Controls that stay pinned with the header, such as segments and a search field. They bring their own padding. */
+  children?: ReactNode;
 }
 
 /** How far the scroll-edge fade hangs below the Bar, in dp. */
@@ -46,9 +48,10 @@ const BAR_FADE_MS = 180;
  *
  * At rest the header is transparent, so a screen's `Lobe` shows through. Once content scrolls
  * under it (`scrolled`), it fades in the Bar layer (a strong body with no rim, radius or shadow)
- * and a short fade below it, so the content slips under instead of meeting a hard edge.
+ * and a short fade below it, so the content slips under instead of meeting a hard edge. Controls
+ * passed as `children` (segments, a search field) sit inside the Bar, so the fade falls below them.
  *
- * @param props - Title, subtitle, back handler, right-hand actions, size and scroll state.
+ * @param props - Title, subtitle, back handler, right-hand actions, size, scroll state and pinned controls.
  * @returns The header row.
  * @example
  * const { scrolled, onScroll } = useScrollEdge();
@@ -63,6 +66,7 @@ export function ScreenHeader({
   bordered = false,
   large = false,
   scrolled = false,
+  children,
 }: ScreenHeaderProps): ReactElement {
   const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
@@ -82,7 +86,7 @@ export function ScreenHeader({
 
   return (
     <View
-      className={`z-10 px-md pb-sm ${bordered ? 'border-b border-border' : ''}`}
+      className={`z-10 ${bordered ? 'border-b border-border' : ''}`}
       style={{ paddingTop: insets.top + Spacing.md }}
     >
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, barStyle]}>
@@ -96,30 +100,33 @@ export function ScreenHeader({
           ]}
         />
       </Animated.View>
-      <View className="min-h-touch flex-row items-center gap-sm">
-        {onBack ? (
-          <IconButton variant="default" accessibilityLabel="Go back" accessibilityHint={backHint} onPress={onBack}>
-            <ArrowLeft size={20} />
-          </IconButton>
-        ) : null}
-        <View className="min-w-0 flex-1">
-          {title ? (
-            <Text
-              className={`font-allo-bold ${large ? 'text-headline-lg' : 'text-headline-md'}`}
-              numberOfLines={1}
-              accessibilityRole="header"
-            >
-              {title}
-            </Text>
+      <View className="px-md pb-sm">
+        <View className="min-h-touch flex-row items-center gap-sm">
+          {onBack ? (
+            <IconButton variant="default" accessibilityLabel="Go back" accessibilityHint={backHint} onPress={onBack}>
+              <ArrowLeft size={20} />
+            </IconButton>
           ) : null}
-          {subtitle ? (
-            <Text className="text-body-md text-muted-foreground" numberOfLines={2}>
-              {subtitle}
-            </Text>
-          ) : null}
+          <View className="min-w-0 flex-1">
+            {title ? (
+              <Text
+                className={`font-allo-bold ${large ? 'text-headline-lg' : 'text-headline-md'}`}
+                numberOfLines={1}
+                accessibilityRole="header"
+              >
+                {title}
+              </Text>
+            ) : null}
+            {subtitle ? (
+              <Text className="text-body-md text-muted-foreground" numberOfLines={2}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+          {right}
         </View>
-        {right}
       </View>
+      {children}
     </View>
   );
 }

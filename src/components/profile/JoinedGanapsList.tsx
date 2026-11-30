@@ -1,6 +1,13 @@
 import { useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
-import { FlatList, type ListRenderItemInfo, RefreshControl, View } from 'react-native';
+import {
+  FlatList,
+  type ListRenderItemInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  RefreshControl,
+  View,
+} from 'react-native';
 import { Empty } from '@/components/common/Empty';
 import { ErrorView } from '@/components/common/Error';
 import { Loading } from '@/components/common/Loading';
@@ -14,6 +21,8 @@ const JOINED_PAGE_SIZE: number = 20;
 export interface JoinedGanapsListProps {
   contentTopPadding: number;
   contentBottomPadding: number;
+  /** Reports scrolling, so the screen header can draw its Bar (`useScrollEdge`). */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   filters?: JoinedGanapFilters;
 }
 
@@ -26,6 +35,7 @@ export function JoinedGanapsList({
   contentTopPadding,
   contentBottomPadding,
   filters,
+  onScroll,
 }: JoinedGanapsListProps): ReactElement {
   const router = useRouter();
   const joinedGanaps = useJoinedGanaps(JOINED_PAGE_SIZE, filters);
@@ -64,6 +74,8 @@ export function JoinedGanapsList({
           }
         }}
         onEndReachedThreshold={0.5}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         onRefresh={(): void => void joinedGanaps.refetch()}
         refreshing={joinedGanaps.isRefetching && !joinedGanaps.isLoading}
         refreshControl={
