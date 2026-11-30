@@ -142,7 +142,7 @@ export function JoinedGanapCard({ ganap, onPress, businessReturnTo }: JoinedGana
  * @param props - The joined Ganap whose post-attendance form this slot reflects.
  * @returns The chip, or the button with its helper line.
  */
-export function FeedbackFormAction({ ganap }: { ganap: JoinedGanap }): ReactElement {
+function FeedbackFormAction({ ganap }: { ganap: JoinedGanap }): ReactElement {
   const router = useRouter();
 
   if (ganap.postAttendanceFormSubmittedAt) {

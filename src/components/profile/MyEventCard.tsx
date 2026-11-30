@@ -14,7 +14,6 @@ import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { RegistrationStatus } from '@/types/ganap.types';
 import type { JoinedGanap, SavedGanap } from '@/types/profile.types';
 import { formatFeedEventTimeRange } from '@/utils/formatting';
-import { FeedbackFormAction } from './JoinedGanapCard';
 
 /** What a joined registration reads as on the card. */
 const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
@@ -30,8 +29,11 @@ const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
 /** Fills the thumbnail. `expo-image` drops a `className`, so this is a style. */
 const FILL = { width: '100%', height: '100%' } as const;
 
-/** Lines the feedback form up with the text column: the card padding, the thumbnail and the gap after it. */
-const FEEDBACK_INSET: number = Spacing.sm + 96 + Spacing.md;
+/** Every card is this tall, the thumbnail plus its padding, so the list reads as an even column. */
+const CARD_HEIGHT: number = 96 + Spacing.sm * 2;
+
+/** Room the feedback pill takes at the end of the organizer and status lines. */
+const PILL_ROOM = { paddingRight: 92 } as const;
 
 /** Props for {@link MyEventCard}. */
 export interface MyEventCardProps {
@@ -57,8 +59,9 @@ function isJoined(ganap: JoinedGanap | SavedGanap): ganap is JoinedGanap {
  * card over the same image, blurred, so each event tints its own row. Without an image, or with live glass
  * off, the card draws the Solid tier and the thumbnail shows a calendar.
  *
- * Screen readers get one button for the event with a "View organizer" action; the save toggle and the
- * feedback form are their own controls beside it.
+ * Every card is the same height: the title takes one line and the feedback form is a pill on the status
+ * line, not a button below. Screen readers get one button for the event with a "View organizer" action;
+ * the save toggle and the feedback pill are their own controls beside it.
  *
  * @param props - The event, its note, the open handler and the optional unsave handler.
  * @returns The event card.
@@ -77,6 +80,13 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
   const viewBusinessLabel = `View ${ganap.businessName} organization profile`;
   const muted: string = Colors[theme]['on-glass-muted'];
   const saveColor: string = Colors[theme].save;
+  const feedback: 'open' | 'sent' | null =
+    joined?.hasPostAttendanceForm !== true || joined.registrationStatus !== 'ATTENDED'
+      ? null
+      : joined.postAttendanceFormSubmittedAt
+        ? 'sent'
+        : 'open';
+  const noteLine: string | null = feedback === 'sent' ? [note, 'Feedback sent'].filter(Boolean).join(' · ') : note;
 
   const openBusiness = (): void => {
     router.push(Routes.businessProfile(ganap.businessId, 'my-events'));
@@ -90,12 +100,13 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
           onPressIn={(): void => setPressed(true)}
           onPressOut={(): void => setPressed(false)}
           accessibilityRole="button"
-          accessibilityLabel={[ganap.title, time, ganap.businessName, status, note].filter(Boolean).join(', ')}
+          accessibilityLabel={[ganap.title, time, ganap.businessName, status, noteLine].filter(Boolean).join(', ')}
           accessibilityActions={[{ name: 'viewBusiness', label: viewBusinessLabel }]}
           onAccessibilityAction={(event: AccessibilityActionEvent): void => {
             if (event.nativeEvent.actionName === 'viewBusiness') openBusiness();
           }}
           className="flex-row items-center gap-md p-sm"
+          style={{ height: CARD_HEIGHT }}
         >
           <View className="h-24 w-24 overflow-hidden rounded-lg bg-muted">
             {ganap.coverImage ? (
@@ -108,7 +119,7 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
           </View>
 
           <View className={`min-w-0 flex-1 gap-1 ${onUnsave ? 'pr-xl' : ''}`}>
-            <Text className="font-allo-bold text-body-xl text-foreground" numberOfLines={2}>
+            <Text className="font-allo-bold text-body-xl text-foreground" numberOfLines={1}>
               {ganap.title}
             </Text>
             <View className="flex-row items-center gap-xs">
@@ -123,27 +134,43 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
               accessibilityRole="button"
               accessibilityLabel={viewBusinessLabel}
               className="max-w-full self-start active:opacity-70"
+              style={feedback === 'open' ? PILL_ROOM : undefined}
             >
               <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
                 {ganap.businessName}
               </Text>
             </Pressable>
-            {status || note ? (
-              <Text className="text-label-md text-muted-foreground" numberOfLines={1}>
+            {status || noteLine ? (
+              <Text
+                className="text-label-md text-muted-foreground"
+                style={feedback === 'open' ? PILL_ROOM : undefined}
+                numberOfLines={1}
+              >
                 {status ? <Text className="font-allo-bold text-label-md text-foreground">{status}</Text> : null}
-                {status && note ? ' · ' : null}
-                {note}
+                {status && noteLine ? ' · ' : null}
+                {noteLine}
               </Text>
             ) : null}
           </View>
         </Pressable>
-
-        {joined?.hasPostAttendanceForm === true ? (
-          <View className="pb-sm pr-sm" style={{ paddingLeft: FEEDBACK_INSET }}>
-            <FeedbackFormAction ganap={joined} />
-          </View>
-        ) : null}
       </Glass>
+
+      {feedback === 'open' && joined ? (
+        <View className="absolute bottom-sm right-sm">
+          <Pressable
+            onPress={(): void => router.push(Routes.ganapFeedback(joined.id, 'form'))}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Answer the feedback form for ${ganap.title}`}
+          >
+            {({ pressed: pillPressed }: { pressed: boolean }): ReactElement => (
+              <Glass variant="tint" rim="hair" pressed={pillPressed} className="h-7 justify-center px-sm">
+                <Text className="font-allo-semibold text-label-md">Feedback</Text>
+              </Glass>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
 
       {onUnsave ? (
         <View className="absolute right-xs top-xs">
