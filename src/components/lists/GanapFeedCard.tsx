@@ -46,7 +46,7 @@ export interface GanapFeedCardProps {
  * full-width image leaves roughly one event per screen.
  *
  * The card is glass over its own cover, blurred, so each event tints its card (owner's call, ganapps-home#290).
- * It is the one glass card: the photo sits directly under it, so nothing is refracted that is not there. With
+ * Like the Events card, it is glass only over its own photo, so nothing is refracted that is not there. With
  * no cover, or with live glass off, it draws the Solid tier.
  *
  * Ported from the MagicPath `Ganapps – Map Home` design. Three of the fields

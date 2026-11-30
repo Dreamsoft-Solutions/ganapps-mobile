@@ -444,7 +444,7 @@ How live glass works (ADR 0010):
 - The screen asks for a capture through `useGlassBackdropControls()`: on every camera change and when
   the map settles. One capture feeds every pane over the map, the island included.
 - A pane can refract its own photo instead (`Glass` `image`): no capture, the photo cover-fitted and
-  blurred 20 dp. Only the feed card does this (see Card).
+  blurred 20 dp. The feed card and the Events card do this (see Card).
 - A capture renders the target into a GPU texture with `react-native-webgpu`
   (`drawElementImageToTexture`) and wraps it as a Skia image without a copy. It costs about 45 ms on a
   2021 Android phone (Infinix X6711), so the glass trails the map by about one capture.
@@ -468,10 +468,12 @@ draw live glass. The map notices carry sentences and errors, so they sit on `sol
 The one `GlassBackdrop` lives in the tabs layout, so the tab island refracts the same map capture
 while the Map tab shows its map, and draws Solid on the other tabs and while it hides. Every other tab
 and every screen pushed over the map is fenced with `NoGlassBackdrop` (`screenLayout`), so their panes
-draw Solid. Feed cards are glass over their own blurred cover (see Card). On Welcome, Continue with
+draw Solid. Feed cards and Events cards are glass over their own blurred photo (see Card). On Welcome, Continue with
 Google refracts the photo once the entrance settles (Sign up with Email stays the green `Capsule`); the
 auth screens have no backdrop, so their glass buttons draw Solid. Compose every control from `Glass`,
-`Capsule` and `PressableScale`.
+`Capsule` and `PressableScale`. `PressableScale` sizes to its content; pass `fill` only when the
+pressable has a set size (icon buttons, tabs), or a button in a list grows into the list's spare
+height (ganapps-home#310).
 
 How the Solid recipe is drawn in React Native:
 
@@ -691,11 +693,14 @@ An input is a well: carved in with `shadow-well`, never raised.
 
 ### Card
 
-Cards are solid, never glass. The one exception is the feed sheet's event card
-(`GanapFeedCard`): it is `strong` glass over its own cover photo, cover-fitted and blurred
-20 dp, so each event tints its card and the photo is really under it (owner's call,
-ganapps-home#290). With no cover, in Performance mode or under the contrast settings it
-draws the Solid tier.
+Cards are solid, never glass. Two exceptions are `strong` glass over the event's own photo,
+cover-fitted and blurred 20 dp, so each event tints its card and the photo is really under it
+(owner's calls, ganapps-home#290 and #306). With no photo, in Performance mode or under the
+contrast settings they draw the Solid tier.
+
+- The feed sheet's event card (`GanapFeedCard`), over its cover.
+- The Events tab card (`MyEventCard`), over its banner (`bannerImage`, falling back to the cover).
+  See [Events tab](#events-tab).
 
 - Background: `card`
 - Text: `card-foreground`
@@ -736,8 +741,9 @@ Every screen that draws its own header uses `ScreenHeader`
 (`components/navigation/ScreenHeader.tsx`), except the sign-in screens, which use `AuthScreen` (see
 [Sign-in screens](#sign-in-screens)). It owns the top inset plus 16dp, a 48dp row,
 the filled back button (`IconButton` `variant="default"` with `ArrowLeft` at 20), and a
-bold title (`font-allo-bold`): `headline-lg` on tab roots (`large`: My events, Friends, Profile) and
-`headline-md` on pushed screens. Stacks hide their native headers. Loading and error
+bold title (`font-allo-bold`): `headline-lg` on tab roots (`large`: Friends, Profile) and
+`headline-md` on pushed screens. `centered` sets a `headline-md` title in the middle, between
+equal-width left and right slots, so it stays centred whatever they hold: Events uses it. Stacks hide their native headers. Loading and error
 states render the header too, so a screen is never left without a way back; registration and
 feedback turn off swipe-back, which makes this the only exit there. Event details and the Event
 Hub keep their own header because it floats over a photo, with the same back button.
@@ -748,11 +754,37 @@ Strong body with no rim, radius or shadow) and a 16dp scroll-edge fade from `gla
 transparent hanging below it, over 180ms, instant under Reduce Motion. The screen tells the header
 with `useScrollEdge()`: pass `scrolled` to `ScreenHeader` and `onScroll` (with
 `scrollEventThrottle={16}`) to its `ScrollView` or `FlatList`. Controls that stay pinned with the
-header, such as My events' segments and search, go in as `children`, so they sit inside the Bar
+header, such as the Events tab's search bar and chips, go in as `children`, so they sit inside the Bar
 and the fade falls below them. The header carries `z-10` so the fade draws over the list. Prefer
 this fade over the `bordered` hairline, which only the chat threads keep. The sign-in frame uses
 the same `HeaderBar` behind its back-button row. The title stays put; collapsing a large title into
 the bar on scroll is not built.
+
+### Events tab
+
+The Events tab (`(ganaps)/ganaps.tsx`; the tab is labelled Events, the screen titled My events) lists
+the User's events. It is an Operate screen: details first, one quiet glass effect.
+
+- **Header:** `ScreenHeader` `centered`, then a strong-glass search bar ("Search events or organizers")
+  and left-aligned Going, Saved and Past chips, all pinned inside the Bar.
+- **Lists:** Going is upcoming joined events in Today, This week and Later sections; Past is started
+  joined events, newest first, under Happening now and then one section per month (the server's past
+  filter is "started", so a running event is here). Section labels are `label-md`, semibold, muted,
+  left-aligned. Saved is one unlabelled list, newest save first, since its order is not by date.
+- **Search** applies to the selected chip. Going and Past search on the server; the saved endpoint takes
+  no search, so a search loads the remaining saved pages and matches title and organizer on the device.
+- **Card (`MyEventCard`):** every card is the same height (a 96dp image plus 12dp padding). The event's
+  logo (`mapPinImage`, falling back to the cover; a logo is fitted inside the tile, a cover fills it) on
+  the left; on the right a one-line `body-xl` bold title, the time range with a clock, the organizer
+  (its own link), and a status line: the registration in bold, then a muted note (`In 3 days`,
+  `2 weeks ago`, `Happening now`, `Saved today`). Saved cards carry the filled bookmark at the top right.
+- **Feedback:** the card never holds the form's button. An unanswered post-attendance form shows as
+  "Feedback form waiting" in `primary-text` on the status line; the event screen then leads with
+  Answer feedback form and puts Enter Event Hub second.
+- **Images:** a root-relative image path (`/brand/...`) resolves against `EXPO_PUBLIC_WEB_URL`
+  (`resolveImageUrl`), as the web app serves it.
+- **Empty states** name what is missing and what comes next; Going and Saved offer Find events, which
+  opens the map.
 
 ### Type roles
 
