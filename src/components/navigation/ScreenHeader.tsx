@@ -38,6 +38,47 @@ const EDGE_FADE_HEIGHT = Spacing.md;
 const BAR_FADE_MS = 180;
 
 /**
+ * The Bar behind a header: invisible at rest, then a strong body with no rim, radius or shadow and a
+ * short fade hanging below it once content scrolls under. Fill the header with it as its first child;
+ * the header needs `z-10` so the fade draws over the content below.
+ *
+ * @param props - `scrolled`, from `useScrollEdge`.
+ * @returns The Bar layer, which ignores touch.
+ * @example
+ * <View className="z-10"><HeaderBar scrolled={scrolled} />...</View>
+ */
+export function HeaderBar({ scrolled }: { scrolled: boolean }): ReactElement {
+  const theme = useResolvedTheme();
+  const bar = useSharedValue<number>(scrolled ? 1 : 0);
+
+  useEffect((): void => {
+    bar.set(
+      withTiming(scrolled ? 1 : 0, {
+        duration: BAR_FADE_MS,
+        easing: Easing.out(Easing.cubic),
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [bar, scrolled]);
+
+  const barStyle = useAnimatedStyle((): { opacity: number } => ({ opacity: bar.get() }));
+
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, barStyle]}>
+      <Glass variant="strong" lift="none" radius={0} style={StyleSheet.absoluteFill} />
+      <View
+        style={[
+          styles.edgeFade,
+          {
+            experimental_backgroundImage: `linear-gradient(180deg, ${Colors[theme]['glass-fill-solid']} 0%, transparent 100%)`,
+          },
+        ]}
+      />
+    </Animated.View>
+  );
+}
+
+/**
  * The header every screen that draws its own uses: an optional back button, the title, and
  * optional actions on the right.
  *
@@ -69,37 +110,13 @@ export function ScreenHeader({
   children,
 }: ScreenHeaderProps): ReactElement {
   const insets = useSafeAreaInsets();
-  const theme = useResolvedTheme();
-  const bar = useSharedValue<number>(scrolled ? 1 : 0);
-
-  useEffect((): void => {
-    bar.set(
-      withTiming(scrolled ? 1 : 0, {
-        duration: BAR_FADE_MS,
-        easing: Easing.out(Easing.cubic),
-        reduceMotion: ReduceMotion.System,
-      }),
-    );
-  }, [bar, scrolled]);
-
-  const barStyle = useAnimatedStyle((): { opacity: number } => ({ opacity: bar.get() }));
 
   return (
     <View
       className={`z-10 ${bordered ? 'border-b border-border' : ''}`}
       style={{ paddingTop: insets.top + Spacing.md }}
     >
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, barStyle]}>
-        <Glass variant="strong" lift="none" radius={0} style={StyleSheet.absoluteFill} />
-        <View
-          style={[
-            styles.edgeFade,
-            {
-              experimental_backgroundImage: `linear-gradient(180deg, ${Colors[theme]['glass-fill-solid']} 0%, transparent 100%)`,
-            },
-          ]}
-        />
-      </Animated.View>
+      <HeaderBar scrolled={scrolled} />
       <View className="px-md pb-sm">
         <View className="min-h-touch flex-row items-center gap-sm">
           {onBack ? (
