@@ -20,3 +20,16 @@ export function resolveImageUrl(src: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * The image that stands for an event in a small round or square slot: its map pin logo, else its cover,
+ * each made loadable by {@link resolveImageUrl}. Map pins, cluster previews and the Events card use it.
+ *
+ * @param ganap - The event's `mapPinImage` and `coverImage`.
+ * @returns A loadable URL, or `null` when the event has neither.
+ * @example
+ * resolveEventLogo({ mapPinImage: '/brand/logo.png', coverImage: null }); // 'https://dev.ganapps.com/brand/logo.png'
+ */
+export function resolveEventLogo(ganap: { mapPinImage?: string | null; coverImage?: string | null }): string | null {
+  return resolveImageUrl(ganap.mapPinImage) ?? resolveImageUrl(ganap.coverImage);
+}

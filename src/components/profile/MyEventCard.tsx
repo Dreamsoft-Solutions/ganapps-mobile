@@ -14,7 +14,7 @@ import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { RegistrationStatus } from '@/types/ganap.types';
 import type { JoinedGanap, SavedGanap } from '@/types/profile.types';
 import { formatFeedEventTimeRange } from '@/utils/formatting';
-import { resolveImageUrl } from '@/utils/image-url';
+import { resolveEventLogo, resolveImageUrl } from '@/utils/image-url';
 
 /** What a joined registration reads as on the card. */
 const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
@@ -73,10 +73,9 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
   const theme = useResolvedTheme();
   const router = useRouter();
   const liveGlass: boolean = useLiveGlassEnabled();
-  const coverUrl: string | null = resolveImageUrl(ganap.coverImage);
   const pinUrl: string | null = resolveImageUrl(ganap.mapPinImage);
-  const logo: string | null = pinUrl ?? coverUrl;
-  const banner: string | null = resolveImageUrl(ganap.bannerImage) ?? coverUrl;
+  const logo: string | null = resolveEventLogo(ganap);
+  const banner: string | null = resolveImageUrl(ganap.bannerImage) ?? resolveImageUrl(ganap.coverImage);
   const cover = useImage(liveGlass && banner ? banner : null);
   const [pressed, setPressed] = useState<boolean>(false);
   const { fontScale } = useWindowDimensions();

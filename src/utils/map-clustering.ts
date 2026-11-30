@@ -1,5 +1,6 @@
 import Supercluster from 'supercluster';
 import type { GanapListItem } from '@/types/ganap.types';
+import { resolveEventLogo } from '@/utils/image-url';
 
 const MIN_LONGITUDE: number = -180;
 const MAX_LONGITUDE: number = 180;
@@ -189,7 +190,7 @@ const CLUSTER_PREVIEW_SCAN: number = 24;
 /**
  * Picks up to `limit` distinct pin images from a cluster's Ganaps, for the cluster's preview.
  *
- * Uses each Ganap's map pin image, falling back to its cover, as the event pin does. Only the first
+ * Uses each Ganap's map pin image, falling back to its cover, as the event pin does (`resolveEventLogo`). Only the first
  * {@link CLUSTER_PREVIEW_SCAN} leaves are read, and a cluster from a replaced index yields none.
  *
  * @param index - The cluster index to resolve against
@@ -201,7 +202,7 @@ export function getClusterPreviewImages(index: GanapClusterIndex, clusterId: num
   try {
     const images: string[] = [];
     for (const leaf of index.getLeaves(clusterId, CLUSTER_PREVIEW_SCAN, 0)) {
-      const image: string | null = leaf.properties.ganap.mapPinImage ?? leaf.properties.ganap.coverImage ?? null;
+      const image: string | null = resolveEventLogo(leaf.properties.ganap);
       if (image !== null && !images.includes(image)) images.push(image);
       if (images.length === limit) break;
     }
