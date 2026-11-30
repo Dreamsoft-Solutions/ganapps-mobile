@@ -116,7 +116,7 @@ function eventHubAction(status: 'REGISTERED' | 'ATTENDED', feedbackFormPending: 
       : { statusLabel: 'Attended', primary, secondary: null };
   }
   return {
-    statusLabel: 'Joined',
+    statusLabel: 'Going',
     primary,
     secondary: choice('leave', 'Leave event', LEAVE_EVENT_CONFIRMATION),
   };
@@ -126,7 +126,7 @@ function leaveOnlyAction(status: RegistrationStatus, feedbackFormPending: boolea
   switch (status) {
     case 'PENDING':
       return {
-        statusLabel: 'Awaiting approval',
+        statusLabel: 'Requested',
         primary: choice('leave', 'Cancel request', CANCEL_REQUEST_CONFIRMATION),
         secondary: null,
       };

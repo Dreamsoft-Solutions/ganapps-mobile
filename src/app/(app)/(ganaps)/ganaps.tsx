@@ -65,7 +65,7 @@ export default function GanapsScreen(): ReactElement {
             ) : null}
           </Glass>
         </View>
-        <View accessibilityRole="tablist" className="flex-row gap-xs px-md pb-sm">
+        <View className="flex-row gap-xs px-md pb-sm">
           {FILTERS.map(
             ({ value, label }): ReactElement => (
               <Chip key={value} label={label} selected={filter === value} onPress={(): void => setFilter(value)} />

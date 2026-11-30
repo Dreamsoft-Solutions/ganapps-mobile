@@ -32,7 +32,8 @@ interface ToastProps {
 }
 
 /**
- * A single toast card. Tapping it dismisses it immediately.
+ * A single toast card. Tapping it dismisses it immediately. An action, such as Undo, is its own button at
+ * the right, beside the dismiss target rather than inside it, so screen readers reach it.
  *
  * The card itself is the full-width native element — the animated wrapper only
  * provides the entrance/exit motion, since NativeWind styles do not reach
@@ -47,21 +48,36 @@ export function Toast({ item, onDismiss }: ToastProps): ReactElement {
 
   return (
     <Animated.View entering={ENTERING_ANIMATION} exiting={EXITING_ANIMATION}>
-      <Pressable
-        onPress={(): void => onDismiss(item.id)}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint="Tap to dismiss"
-        className="w-full flex-row items-center gap-sm rounded-lg border border-border bg-card px-md py-sm shadow-lg"
-      >
-        <Icon size={18} className={TOAST_ICON_CLASSES[item.type]} />
-        <View className="flex-1">
-          <Text className="font-allo-semibold text-body-md text-card-foreground">{item.title}</Text>
-          {item.message !== undefined && (
-            <Text className="text-body-md text-muted-foreground mt-xs">{item.message}</Text>
-          )}
-        </View>
-      </Pressable>
+      <View className="w-full flex-row items-center rounded-lg border border-border bg-card shadow-lg">
+        <Pressable
+          onPress={(): void => onDismiss(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint="Tap to dismiss"
+          className="flex-1 flex-row items-center gap-sm px-md py-sm"
+        >
+          <Icon size={18} className={TOAST_ICON_CLASSES[item.type]} />
+          <View className="flex-1">
+            <Text className="font-allo-semibold text-body-md text-card-foreground">{item.title}</Text>
+            {item.message !== undefined && (
+              <Text className="text-body-md text-muted-foreground mt-xs">{item.message}</Text>
+            )}
+          </View>
+        </Pressable>
+        {item.action ? (
+          <Pressable
+            onPress={(): void => {
+              item.action?.onPress();
+              onDismiss(item.id);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={item.action.label}
+            className="min-h-touch justify-center px-md active:opacity-70"
+          >
+            <Text className="font-allo-bold text-body-md text-primary-text">{item.action.label}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </Animated.View>
   );
 }

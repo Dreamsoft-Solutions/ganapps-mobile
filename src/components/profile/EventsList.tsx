@@ -14,10 +14,13 @@ import { ErrorView } from '@/components/common/Error';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
 import { Routes } from '@/constants/routes';
+import { Colors } from '@/constants/theme';
 import { useGanaps } from '@/hooks/useGanaps';
 import { useEventTime } from '@/hooks/useEventTime';
 import { useJoinedGanaps } from '@/hooks/useJoinedGanaps';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useSavedGanaps } from '@/hooks/useSavedGanaps';
+import { showToast } from '@/store/toast.store';
 import type { JoinedGanap, SavedGanap } from '@/types/profile.types';
 import { type EventSection, formatEventDistance, groupPastEvents, groupUpcomingEvents } from '@/utils/event-sections';
 import { formatRelativeDay } from '@/utils/formatting';
@@ -54,6 +57,8 @@ interface EventSectionListProps<T extends Row> extends EventsListChrome {
   onRefresh: () => void;
   loadingMore: boolean;
   onEndReached: () => void;
+  /** Still looking (a search loading more pages): show a spinner instead of the empty state. */
+  pending?: boolean;
 }
 
 /**
@@ -69,11 +74,13 @@ function EventSectionList<T extends Row>({
   onRefresh,
   loadingMore,
   onEndReached,
+  pending = false,
   contentTopPadding,
   contentBottomPadding,
   onScroll,
 }: EventSectionListProps<T>): ReactElement {
   const router = useRouter();
+  const theme = useResolvedTheme();
 
   return (
     <SectionList<T, EventSection<T>>
@@ -82,6 +89,8 @@ function EventSectionList<T extends Row>({
       sections={sections}
       keyExtractor={(item: T): string => item.id}
       stickySectionHeadersEnabled={false}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       renderSectionHeader={({ section }: { section: SectionListData<T, EventSection<T>> }): ReactElement | null =>
         section.title ? (
           <Text
@@ -106,8 +115,16 @@ function EventSectionList<T extends Row>({
       onEndReachedThreshold={0.5}
       onScroll={onScroll}
       scrollEventThrottle={16}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      ListEmptyComponent={<EventsEmpty {...empty} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          colors={[Colors[theme]['primary-text']]}
+          tintColor={Colors[theme]['primary-text']}
+          progressBackgroundColor={Colors[theme].card}
+        />
+      }
+      ListEmptyComponent={pending ? <Loading message="Searching" /> : <EventsEmpty {...empty} />}
       ListFooterComponent={loadingMore ? <Loading /> : <View className="h-8" />}
       contentContainerStyle={{ paddingTop: contentTopPadding, paddingBottom: contentBottomPadding, flexGrow: 1 }}
     />
@@ -194,7 +211,8 @@ export interface SavedEventsListProps extends EventsListChrome {
  * by when each was saved, so date sections would reshuffle as pages load.
  *
  * The saved endpoint takes no search, so a search loads the remaining pages and matches title and organizer
- * here. Saved lists stay short, so that is a few requests at most.
+ * here, showing a spinner instead of "No matches" until every page is in. Saved lists stay short, so that is a
+ * few requests at most. Unsaving shows a toast with Undo.
  *
  * @param props - The search, and the screen's insets and scroll handler.
  * @returns The paginated saved events list.
@@ -226,6 +244,12 @@ export function SavedEventsList({ search, ...chrome }: SavedEventsListProps): Re
       note={(item: SavedGanap): string => `Saved ${formatRelativeDay(item.savedAt).toLowerCase()}`}
       onUnsave={(item: SavedGanap): void => {
         void toggleSave({ ganapId: item.id, isSaved: true });
+        showToast('info', 'Removed from saved', item.title, {
+          label: 'Undo',
+          onPress: (): void => {
+            void toggleSave({ ganapId: item.id, isSaved: false });
+          },
+        });
       }}
       empty={
         needle
@@ -235,6 +259,7 @@ export function SavedEventsList({ search, ...chrome }: SavedEventsListProps): Re
       refreshing={saved.isRefetching}
       onRefresh={(): void => void saved.refetch()}
       loadingMore={saved.isFetchingNextPage}
+      pending={needle !== '' && saved.hasNextPage}
       onEndReached={(): void => {
         if (saved.hasNextPage && !saved.isFetchingNextPage) void saved.fetchNextPage();
       }}

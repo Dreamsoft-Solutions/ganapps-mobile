@@ -773,11 +773,14 @@ the User's events. It is an Operate screen: details first, one quiet glass effec
   left-aligned. Saved is one unlabelled list, newest save first, since its order is not by date.
 - **Search** applies to the selected chip. Going and Past search on the server; the saved endpoint takes
   no search, so a search loads the remaining saved pages and matches title and organizer on the device.
-- **Card (`MyEventCard`):** every card is the same height (a 96dp image plus 12dp padding). The event's
+- **Card (`MyEventCard`):** every card is the same height: a 96dp image plus 12dp padding, growing with the
+  system font scale so the four lines always fit. The event's
   logo (`mapPinImage`, falling back to the cover; a logo is fitted inside the tile, a cover fills it) on
-  the left; on the right a one-line `body-xl` bold title, the time range with a clock, the organizer
-  (its own link), and a status line: the registration in bold, then a muted note (`In 3 days`,
-  `2 weeks ago`, `Happening now`, `Saved today`). Saved cards carry the filled bookmark at the top right.
+  the left; on the right a one-line `body-xl` bold title, the time range with a clock, the organizer (text,
+  not a second target; screen readers get a View organizer action), and a status line: the registration in
+  bold, then a muted note (`In 3 days`, `2 weeks ago`, `Happening now`, `Saved today`). Saved cards carry the
+  filled bookmark at the top right; unsaving shows a toast with Undo.
+- **Status words** match the event screen: Going, Requested (awaiting approval), Attended, Waitlisted.
 - **Feedback:** the card never holds the form's button. An unanswered post-attendance form shows as
   "Feedback form waiting" in `primary-text` on the status line; the event screen then leads with
   Answer feedback form and puts Enter Event Hub second.
@@ -1001,6 +1004,8 @@ undo. One row is open at a time.
   alert at launch.
 - **Completion:** a `Toast`.
 - **Everyday reversible actions** ask no question. They happen, and an Undo toast follows.
+  Pass the action to `showToast` (`{ label: 'Undo', onPress }`); a toast with an action stays 6s and
+  draws the action as its own button, as unsaving on the Events tab does.
 
 ### Tabs and search
 

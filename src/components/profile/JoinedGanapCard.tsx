@@ -24,8 +24,8 @@ import { getGanapLifecycleLabel } from '@/utils/ganap-detail';
 const THUMBNAIL_FILL = { width: '100%', height: '100%' } as const;
 
 const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
-  PENDING: 'Pending',
-  REGISTERED: 'Joined',
+  PENDING: 'Requested',
+  REGISTERED: 'Going',
   WAITLISTED: 'Waitlisted',
   CANCELLED: 'Cancelled',
   REJECTED: 'Rejected',

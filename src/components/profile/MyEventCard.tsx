@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Bookmark, Calendar, Clock } from 'lucide-react-native';
 import { type ReactElement, useState } from 'react';
-import { type AccessibilityActionEvent, Pressable, View } from 'react-native';
+import { type AccessibilityActionEvent, Pressable, useWindowDimensions, View } from 'react-native';
 import { useImage } from 'react-native-skia';
 import { Glass } from '@/components/common/Glass';
 import { useLiveGlassEnabled } from '@/components/common/GlassBackdrop';
@@ -18,7 +18,7 @@ import { resolveImageUrl } from '@/utils/image-url';
 
 /** What a joined registration reads as on the card. */
 const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
-  PENDING: 'Pending',
+  PENDING: 'Requested',
   REGISTERED: 'Going',
   WAITLISTED: 'Waitlisted',
   CANCELLED: 'Cancelled',
@@ -30,8 +30,8 @@ const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
 /** Fills the thumbnail. `expo-image` drops a `className`, so this is a style. */
 const FILL = { width: '100%', height: '100%' } as const;
 
-/** Every card is this tall, the thumbnail plus its padding, so the list reads as an even column. */
-const CARD_HEIGHT: number = 96 + Spacing.sm * 2;
+/** The thumbnail's side, in dp. */
+const THUMB_SIZE = 96;
 
 /** Props for {@link MyEventCard}. */
 export interface MyEventCardProps {
@@ -58,10 +58,11 @@ function isJoined(ganap: JoinedGanap | SavedGanap): ganap is JoinedGanap {
  * cover image, as the event page does. Without any image, or with live glass off, the card draws the Solid
  * tier and the thumbnail shows a calendar.
  *
- * Every card is the same height: the title takes one line, and an unanswered feedback form shows as
+ * Every card is the same height: the thumbnail's height at the default text size, growing with the system
+ * font scale so four lines always fit. The title takes one line, and an unanswered feedback form shows as
  * "Feedback form waiting" on the status line. The card has one action, opening the event, where answering
- * the form leads. Screen readers get one button for the event with a "View organizer" action; the save
- * toggle is its own control beside it.
+ * the form leads; the organizer is text, not a second target in the middle of it. Screen readers get one
+ * button for the event with a "View organizer" action; the save toggle is its own control beside it.
  *
  * @param props - The event, its note, the open handler and the optional unsave handler.
  * @returns The event card.
@@ -78,6 +79,8 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
   const banner: string | null = resolveImageUrl(ganap.bannerImage) ?? coverUrl;
   const cover = useImage(liveGlass && banner ? banner : null);
   const [pressed, setPressed] = useState<boolean>(false);
+  const { fontScale } = useWindowDimensions();
+  const cardHeight: number = Spacing.sm * 2 + Math.ceil(THUMB_SIZE * Math.max(1, fontScale));
   const joined: JoinedGanap | null = isJoined(ganap) ? ganap : null;
   const status: string | null = joined ? REGISTRATION_LABELS[joined.registrationStatus] : null;
   const time: string = formatFeedEventTimeRange(ganap.startDate, ganap.endDate);
@@ -112,9 +115,9 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
             if (event.nativeEvent.actionName === 'viewBusiness') openBusiness();
           }}
           className="flex-row items-center gap-md p-sm"
-          style={{ height: CARD_HEIGHT }}
+          style={{ height: cardHeight }}
         >
-          <View className="h-24 w-24 overflow-hidden rounded-lg bg-muted">
+          <View className="overflow-hidden rounded-lg bg-muted" style={{ width: THUMB_SIZE, height: THUMB_SIZE }}>
             {logo ? (
               <Image source={{ uri: logo }} contentFit={pinUrl ? 'contain' : 'cover'} style={FILL} />
             ) : (
@@ -134,17 +137,9 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
                 {time}
               </Text>
             </View>
-            <Pressable
-              onPress={openBusiness}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={viewBusinessLabel}
-              className="max-w-full self-start active:opacity-70"
-            >
-              <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
-                {ganap.businessName}
-              </Text>
-            </Pressable>
+            <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
+              {ganap.businessName}
+            </Text>
             {status || noteLine ? (
               <Text className="text-label-md text-muted-foreground" numberOfLines={1}>
                 {status ? <Text className="font-allo-bold text-label-md text-foreground">{status}</Text> : null}
