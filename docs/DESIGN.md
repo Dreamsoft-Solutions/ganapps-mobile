@@ -736,13 +736,23 @@ Every screen that draws its own header uses `ScreenHeader`
 (`components/navigation/ScreenHeader.tsx`), except the sign-in screens, which use `AuthScreen` (see
 [Sign-in screens](#sign-in-screens)). It owns the top inset plus 16dp, a 48dp row,
 the filled back button (`IconButton` `variant="default"` with `ArrowLeft` at 20), and a
-bold `text-headline-md` title (`font-allo-bold`). Stacks hide their native headers. Loading and error
+bold title (`font-allo-bold`): `headline-lg` on tab roots (`large`: My events, Friends, Profile) and
+`headline-md` on pushed screens. Stacks hide their native headers. Loading and error
 states render the header too, so a screen is never left without a way back; registration and
 feedback turn off swipe-back, which makes this the only exit there. Event details and the Event
 Hub keep their own header because it floats over a photo, with the same back button.
 
-A header that spans the screen over scrolling content is a Bar: a Strong body with no rim and no
-radius, and the content fades under it.
+**The Bar.** At rest the header is transparent, so the screen's `Lobe` shows through. Once content
+scrolls under it, it fades in the Bar layer (`HeaderBar`: `Glass` `variant="strong"` `lift="none"`, a
+Strong body with no rim, radius or shadow) and a 16dp scroll-edge fade from `glass-fill-solid` to
+transparent hanging below it, over 180ms, instant under Reduce Motion. The screen tells the header
+with `useScrollEdge()`: pass `scrolled` to `ScreenHeader` and `onScroll` (with
+`scrollEventThrottle={16}`) to its `ScrollView` or `FlatList`. Controls that stay pinned with the
+header, such as My events' segments and search, go in as `children`, so they sit inside the Bar
+and the fade falls below them. The header carries `z-10` so the fade draws over the list. Prefer
+this fade over the `bordered` hairline, which only the chat threads keep. The sign-in frame uses
+the same `HeaderBar` behind its back-button row. The title stays put; collapsing a large title into
+the bar on scroll is not built.
 
 ### Type roles
 
@@ -757,8 +767,8 @@ radius, and the content fades under it.
 | Field label                         | `text-label-md text-foreground`                                 | SemiBold |
 | Body, empty, loading and error copy | `text-body-md`                                                  | Regular  |
 
-The weight is the family utility: `font-allo-bold` and `font-allo-semibold`. `ScreenHeader` still sets its title in
-`headline-md`; moving screen titles to `headline-lg` happens with the screen work, not here.
+The weight is the family utility: `font-allo-bold` and `font-allo-semibold`. `ScreenHeader` sets tab-root titles
+in `headline-lg` (`large`) and pushed-screen titles in `headline-md`, as the reference ScreenHeader does.
 
 ### Button sizes by role
 
