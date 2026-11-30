@@ -77,7 +77,7 @@ const TAB_ROUTES: TabRoute[] = [
     renderGlyph: ({ isActive }: TabGlyphProps): ReactNode => <MarkGlyph isActive={isActive} />,
   },
   { key: 'events', name: '(ganaps)', label: 'Events', icon: Calendar },
-  { key: 'chat', name: '(chat)', label: 'Friends', icon: MessageCircle },
+  { key: 'chat', name: '(chat)', label: 'Chats', icon: MessageCircle },
   {
     key: 'profile',
     name: '(profile)',

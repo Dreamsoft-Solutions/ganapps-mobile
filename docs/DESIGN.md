@@ -719,6 +719,10 @@ Used for selectable items such as interests.
 
 On a solid ground an unselected chip is `background` with an `input` outline.
 
+A chip draws about 36dp tall, so it carries a hit slop that lifts its touch target to 48dp (ADR 0005).
+An optional `count` follows the label in the same ink at 70% opacity, such as pending requests on
+the Chats tab's Requests chip.
+
 ### Segmented control
 
 The track is a well (`muted`, `shadow-well`, radius `xl`). The selected segment is a `glass-lens`
@@ -788,6 +792,29 @@ the User's events. It is an Operate screen: details first, one quiet glass effec
   (`resolveImageUrl`), as the web app serves it.
 - **Empty states** name what is missing and what comes next; Going and Saved offer Find events, which
   opens the map.
+
+
+### Chats tab
+
+The Chats tab (`(chat)/chat.tsx`, `FriendsHubView`) leads with the User's event chats; friends and
+requests stay one chip away. It is an Operate screen.
+
+- **Header:** `ScreenHeader` `centered` titled Chats, with Add friend and a "…" menu (My code, Privacy
+  settings) on the right, then a strong-glass search bar ("Search event chats or friends") pinned inside the
+  Bar. The search goes to the server: event chats by Ganap title, direct chats and Friends by name. Active
+  now filters on the device.
+- **Active now:** small avatars with a `primary` presence dot and first names; hidden when nobody is active.
+- **Event chats (`EventChatCarousel`):** up to six cards, live first, then unread, then the most recent
+  message, snapping one at a time with the next peeking 40dp. Each card is glass over the event's blurred
+  banner, 156dp tall (growing with the font scale, capped at 400dp wide): the logo, a one-line title, "Live
+  now" with a dot or the time range, the unread count, two lines of the last message, and the member count
+  with how long ago it came.
+- **Sections:** Chats, Friends and Requests are the Events tab's chips; Requests shows the pending
+  incoming count. Incoming and Outgoing are a quieter `body-md` text toggle, the selected one semibold in
+  `foreground`.
+- **Chat rows:** the event logo or the friend's photo, the name with a relative time (`3m`, `2h`), one line
+  of the last message and the unread count. Unread rows set the name bold and the preview in `foreground`.
+  The list skips the chats the carousel shows.
 
 ### Type roles
 

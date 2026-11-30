@@ -1,4 +1,5 @@
-import type { ChatMessage, ChatReadOnlyReason } from '@/types/chat.types';
+import type { ChatConversationSummary, ChatMessage, ChatReadOnlyReason, EventChatSummary } from '@/types/chat.types';
+import { isHappeningNow } from '@/utils/event-sections';
 
 /**
  * Creates one client-generated message identifier for text or image sends.
@@ -162,4 +163,50 @@ export function getChatMessagePreview(message: ChatMessage): string {
   if (message.type === 'IMAGE') return 'Photo';
   if (message.type === 'UNSENT') return 'Message unsent';
   return message.content ?? '';
+}
+
+/**
+ * How long ago a chat message came, in a few characters: `now`, `5m`, `3h`, `2d`.
+ *
+ * @param sentAt - When the message was sent.
+ * @param now - The current time.
+ * @returns The short distance, or an empty string for an unreadable date.
+ * @example
+ * formatChatAgo('2026-12-01T09:00:00Z', new Date('2026-12-01T12:00:00Z')); // '3h'
+ */
+export function formatChatAgo(sentAt: string, now: Date): string {
+  const minutes: number = Math.floor((now.getTime() - new Date(sentAt).getTime()) / 60000);
+  if (Number.isNaN(minutes)) return '';
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / (60 * 24))}d`;
+}
+
+/**
+ * Whether an event chat's Ganap is running now. `false` when the server sent no dates.
+ *
+ * @param summary - The event chat.
+ * @param now - The current time.
+ * @returns `true` between its start and end.
+ * @example
+ * isEventChatLive(summary, new Date());
+ */
+export function isEventChatLive(summary: EventChatSummary, now: Date): boolean {
+  return summary.startDate ? isHappeningNow({ startDate: summary.startDate, endDate: summary.endDate }, now) : false;
+}
+
+/**
+ * The last message as a chat list previews it.
+ *
+ * @param summary - An event or direct chat.
+ * @returns The preview text, `Photo`, `Message unsent` or `No messages yet`.
+ * @example
+ * summaryPreview(summary); // 'Doors open at 5'
+ */
+export function summaryPreview(summary: ChatConversationSummary): string {
+  if (!summary.lastMessage) return 'No messages yet';
+  if (summary.lastMessage.type === 'IMAGE') return 'Photo';
+  if (summary.lastMessage.type === 'UNSENT') return 'Message unsent';
+  return summary.lastMessage.preview;
 }

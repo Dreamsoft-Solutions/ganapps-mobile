@@ -34,6 +34,7 @@ export const chatQueryKeys = {
   directSummaries: () => [...chatQueryKeys.all, 'direct-summaries'] as const,
   eventList: () => [...chatQueryKeys.all, 'event-list'] as const,
   summaries: () => [...chatQueryKeys.all, 'summaries'] as const,
+  summariesSearch: (search: string) => [...chatQueryKeys.summaries(), search] as const,
 };
 
 /**
@@ -176,9 +177,10 @@ export function useEventChatListQuery(enabled = true): UseEventChatListQueryResu
  * ordering, unread counts, latest-message previews, and read/send capabilities.
  *
  * @param enabled - Optional route/access guard
+ * @param search - Event title or friend name the server matches; empty for every chat
  * @returns Infinite summary query, flattened rows, and all-conversation unread state
  */
-export function useChatSummariesQuery(enabled = true): UseChatSummariesQueryResult {
+export function useChatSummariesQuery(enabled = true, search = ''): UseChatSummariesQueryResult {
   const token: string | null = useAuthStore((state) => state.token);
   const result: UseInfiniteQueryResult<
     InfiniteData<ChatConversationSummaryPage, ChatPageParam>,
@@ -187,14 +189,17 @@ export function useChatSummariesQuery(enabled = true): UseChatSummariesQueryResu
     ChatConversationSummaryPage,
     Error,
     InfiniteData<ChatConversationSummaryPage, ChatPageParam>,
-    readonly ['chat', 'summaries'],
+    readonly ['chat', 'summaries', string],
     ChatPageParam
   >({
-    queryKey: chatQueryKeys.summaries(),
+    queryKey: chatQueryKeys.summariesSearch(search),
     queryFn: ({
       pageParam,
-    }: QueryFunctionContext<readonly ['chat', 'summaries'], ChatPageParam>): Promise<ChatConversationSummaryPage> =>
-      chatAPI.listAllConversations({ cursor: pageParam, limit: CHAT_SUMMARY_PAGE_SIZE }),
+    }: QueryFunctionContext<
+      readonly ['chat', 'summaries', string],
+      ChatPageParam
+    >): Promise<ChatConversationSummaryPage> =>
+      chatAPI.listAllConversations({ cursor: pageParam, limit: CHAT_SUMMARY_PAGE_SIZE, search }),
     initialPageParam: undefined,
     getNextPageParam: getNextChatPageParam,
     ...CHAT_QUERY_OPTIONS,
