@@ -23,8 +23,10 @@ interface ScreenHeaderProps {
   right?: ReactNode;
   /** Draws a hairline under the header. Prefer `scrolled`, which fades the content under a Bar instead. */
   bordered?: boolean;
-  /** Sets the title in `headline-lg`, for tab roots (My events, Friends, Profile). */
+  /** Sets the title in `headline-lg`, for tab roots (Friends, Profile). */
   large?: boolean;
+  /** Centres a `headline-md` title between equal left and right slots, as on Events. Overrides `large`. */
+  centered?: boolean;
   /** Content has scrolled under the header: draw the Bar and the scroll-edge fade. From `useScrollEdge`. */
   scrolled?: boolean;
   /** Controls that stay pinned with the header, such as segments and a search field. They bring their own padding. */
@@ -92,11 +94,15 @@ export function HeaderBar({ scrolled }: { scrolled: boolean }): ReactElement {
  * and a short fade below it, so the content slips under instead of meeting a hard edge. Controls
  * passed as `children` (segments, a search field) sit inside the Bar, so the fade falls below them.
  *
- * @param props - Title, subtitle, back handler, right-hand actions, size, scroll state and pinned controls.
+ * `centered` sets a `headline-md` title in the middle, with the back button and `right` in
+ * equal-width slots either side so the title stays centred whatever they hold.
+ *
+ * @param props - Title, subtitle, back handler, right-hand actions, size, alignment, scroll state and pinned controls.
  * @returns The header row.
  * @example
  * const { scrolled, onScroll } = useScrollEdge();
- * <ScreenHeader title="My events" large scrolled={scrolled} />
+ * <ScreenHeader title="Profile" large scrolled={scrolled} />
+ * <ScreenHeader title="My events" centered right={<IconButton ... />} scrolled={scrolled} />
  */
 export function ScreenHeader({
   title,
@@ -106,10 +112,36 @@ export function ScreenHeader({
   right,
   bordered = false,
   large = false,
+  centered = false,
   scrolled = false,
   children,
 }: ScreenHeaderProps): ReactElement {
   const insets = useSafeAreaInsets();
+
+  const back: ReactNode = onBack ? (
+    <IconButton variant="default" accessibilityLabel="Go back" accessibilityHint={backHint} onPress={onBack}>
+      <ArrowLeft size={20} />
+    </IconButton>
+  ) : null;
+
+  const heading: ReactNode = (
+    <>
+      {title ? (
+        <Text
+          className={`font-allo-bold ${large && !centered ? 'text-headline-lg' : 'text-headline-md'} ${centered ? 'text-center' : ''}`}
+          numberOfLines={1}
+          accessibilityRole="header"
+        >
+          {title}
+        </Text>
+      ) : null}
+      {subtitle ? (
+        <Text className={`text-body-md text-muted-foreground ${centered ? 'text-center' : ''}`} numberOfLines={2}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </>
+  );
 
   return (
     <View
@@ -118,30 +150,19 @@ export function ScreenHeader({
     >
       <HeaderBar scrolled={scrolled} />
       <View className="px-md pb-sm">
-        <View className="min-h-touch flex-row items-center gap-sm">
-          {onBack ? (
-            <IconButton variant="default" accessibilityLabel="Go back" accessibilityHint={backHint} onPress={onBack}>
-              <ArrowLeft size={20} />
-            </IconButton>
-          ) : null}
-          <View className="min-w-0 flex-1">
-            {title ? (
-              <Text
-                className={`font-allo-bold ${large ? 'text-headline-lg' : 'text-headline-md'}`}
-                numberOfLines={1}
-                accessibilityRole="header"
-              >
-                {title}
-              </Text>
-            ) : null}
-            {subtitle ? (
-              <Text className="text-body-md text-muted-foreground" numberOfLines={2}>
-                {subtitle}
-              </Text>
-            ) : null}
+        {centered ? (
+          <View className="min-h-touch flex-row items-center gap-sm">
+            <View className="flex-1 basis-0 flex-row items-center gap-sm">{back}</View>
+            <View className="min-w-0 shrink">{heading}</View>
+            <View className="flex-1 basis-0 flex-row items-center justify-end gap-sm">{right}</View>
           </View>
-          {right}
-        </View>
+        ) : (
+          <View className="min-h-touch flex-row items-center gap-sm">
+            {back}
+            <View className="min-w-0 flex-1">{heading}</View>
+            {right}
+          </View>
+        )}
       </View>
       {children}
     </View>
