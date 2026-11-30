@@ -139,17 +139,23 @@ export function JoinedGanapCard({ ganap, onPress, businessReturnTo }: JoinedGana
  *
  * Lives beside the detail `Pressable`, not inside it, so screen readers can reach the button.
  *
- * @param props - The joined Ganap whose post-attendance form this slot reflects.
+ * @param props - The joined Ganap whose post-attendance form this slot reflects, and whether to centre it (keepsake cards).
  * @returns The chip, or the button with its helper line.
  */
-function FeedbackFormAction({ ganap }: { ganap: JoinedGanap }): ReactElement {
+export function FeedbackFormAction({
+  ganap,
+  centered = false,
+}: {
+  ganap: JoinedGanap;
+  centered?: boolean;
+}): ReactElement {
   const router = useRouter();
 
   if (ganap.postAttendanceFormSubmittedAt) {
     return (
       <View
         accessibilityRole="text"
-        className="mt-sm flex-row items-center self-start rounded-full border border-input bg-background px-4 py-2"
+        className={`mt-sm flex-row items-center ${centered ? 'self-center' : 'self-start'} rounded-full border border-input bg-background px-4 py-2`}
       >
         <View className="mr-xs">
           <CircleCheck size={14} className="text-primary-text" />
@@ -167,7 +173,7 @@ function FeedbackFormAction({ ganap }: { ganap: JoinedGanap }): ReactElement {
     : FORM_LOCKED_HELPER;
 
   return (
-    <View className="mt-sm items-start">
+    <View className={`mt-sm ${centered ? 'items-center' : 'items-start'}`}>
       <Button
         variant="secondary"
         size="sm"
@@ -180,7 +186,9 @@ function FeedbackFormAction({ ganap }: { ganap: JoinedGanap }): ReactElement {
       >
         Answer feedback form
       </Button>
-      {helper && <Text className="mt-xs text-label-sm text-muted-foreground">{helper}</Text>}
+      {helper && (
+        <Text className={`mt-xs ${centered ? 'text-center' : ''} text-label-sm text-muted-foreground`}>{helper}</Text>
+      )}
     </View>
   );
 }
