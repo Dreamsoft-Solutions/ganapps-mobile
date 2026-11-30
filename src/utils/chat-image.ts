@@ -1,5 +1,12 @@
 import type * as ImagePicker from 'expo-image-picker';
-import type { ChatImageAsset, ChatImageDraft, ChatImageMimeType } from '@/types/chat.types';
+import type {
+  ChatImageAsset,
+  ChatImageDraft,
+  ChatImageQuietRetry,
+  ChatImageMimeType,
+  ChatMessage,
+  ChatMessagesPage,
+} from '@/types/chat.types';
 
 /** Maximum input size accepted by the DS-97 multipart image endpoint. */
 export const CHAT_IMAGE_MAX_BYTES: number = 5 * 1024 * 1024;
@@ -199,6 +206,40 @@ export function updateChatImageDraftAfterFailure(
 }
 
 /**
+ * Returns whether a conversation's loaded messages hold the message an image draft creates.
+ *
+ * The server stores an image message under the draft's client message ID, so a match means the
+ * photo arrived even when its send response was lost.
+ *
+ * @param clientMessageId - Client message ID of the composer's image draft
+ * @param messages - Messages loaded for the conversation
+ * @returns Whether the draft's message is among them
+ */
+export function isChatImageMessageInConversation(
+  clientMessageId: string,
+  messages: ReadonlyArray<Pick<ChatMessage, 'id'>>,
+): boolean {
+  return messages.some((message: Pick<ChatMessage, 'id'>): boolean => message.id === clientMessageId);
+}
+
+/**
+ * Returns whether refetched conversation pages hold the message an image draft creates.
+ *
+ * @param clientMessageId - Client message ID of the composer's image draft
+ * @param pages - Pages from a thread refetch, when it returned any
+ * @returns Whether the draft's message is in those pages
+ */
+export function isChatImageMessageInPages(
+  clientMessageId: string,
+  pages: ReadonlyArray<ChatMessagesPage> | undefined,
+): boolean {
+  return (
+    pages?.some((page: ChatMessagesPage): boolean => isChatImageMessageInConversation(clientMessageId, page.items)) ??
+    false
+  );
+}
+
+/**
  * Identifies an image send rejected because its client ID belongs to another request.
  *
  * @param error - Normalized image-send failure
@@ -238,6 +279,77 @@ export function isRetryableChatImageError(error: Error): boolean {
   if (errorCode && CHAT_IMAGE_PERMANENT_ERROR_CODES.includes(errorCode)) return false;
   const status: unknown = (error as Error & { status?: unknown }).status;
   return status === undefined || (typeof status === 'number' && status >= 500);
+}
+
+/** Longest a quiet resend waits for its conversation refetch before uploading anyway. */
+export const CHAT_IMAGE_RESEND_CHECK_TIMEOUT_MS: number = 5000;
+
+/** Longest a quiet resend waits, once the app is active, for sending to be allowed again. */
+export const CHAT_IMAGE_SEND_PERMISSION_WAIT_MS: number = 10_000;
+
+/**
+ * Resolves with a promise's value, or with `null` if it rejects or the time limit passes first.
+ *
+ * TanStack Query pauses a query while the device is offline, so a refetch can wait until the
+ * connection returns; a quiet resend checks the conversation without waiting that long.
+ *
+ * @param promise - Work to wait for, such as a conversation refetch
+ * @param timeoutMs - Longest wait in milliseconds
+ * @returns The value, or `null` when the work failed or took too long
+ */
+export function resolveWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  return new Promise<T | null>((resolve: (value: T | null) => void): void => {
+    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => resolve(null), timeoutMs);
+    promise.then(
+      (value: T): void => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (): void => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
+
+/** Busy answers a held photo waits out quietly, doubling the server's retry-after each time (2, 4, 8, 16 s). */
+export const CHAT_IMAGE_QUIET_BUSY_RETRIES: number = 4;
+
+/**
+ * Plans the next quiet resend of a photo whose send failed, or returns `null` to show the failure.
+ *
+ * The upload is an ordinary request, so iOS drops it when it suspends the app, and a failure while
+ * the app was away says nothing about the user's connection: the photo waits until the app is
+ * active and is resent then. The server processes one photo per user at a time, so a resend can
+ * find it still busy with the earlier upload (`MEDIA_CAPACITY_EXCEEDED`); the photo then keeps
+ * waiting, doubling the server's retry-after, for up to {@link CHAT_IMAGE_QUIET_BUSY_RETRIES}
+ * answers. Any other failure of a resend is shown, so a photo that cannot reach the server gets
+ * exactly one automatic retry.
+ *
+ * @param previous - Quiet retry the failed attempt came from, or `null` for a send the user started
+ * @param draft - Draft whose send failed
+ * @param error - Normalized image-send failure
+ * @param appWasAway - Whether the app left the foreground during the send or is not active now
+ * @param now - Current time in epoch milliseconds
+ * @returns The next quiet retry, or `null` when the composer should show the failure
+ */
+export function planChatImageQuietRetry(
+  previous: ChatImageQuietRetry | null,
+  draft: ChatImageDraft,
+  error: Error,
+  appWasAway: boolean,
+  now: number,
+): ChatImageQuietRetry | null {
+  const retryAfterSeconds: number | null = getChatImageRetryAfterSeconds(error);
+  if (appWasAway && isRetryableChatImageError(error) && retryAfterSeconds === null) {
+    return { draft, error, busyRetries: previous?.busyRetries ?? 0, retryAt: now };
+  }
+  if (!previous || getChatImageErrorCode(error) !== 'MEDIA_CAPACITY_EXCEEDED' || retryAfterSeconds === null)
+    return null;
+  const busyRetries: number = previous.busyRetries + 1;
+  if (busyRetries > CHAT_IMAGE_QUIET_BUSY_RETRIES) return null;
+  return { draft, error, busyRetries, retryAt: now + retryAfterSeconds * 1000 * 2 ** (busyRetries - 1) };
 }
 
 /**
