@@ -29,7 +29,10 @@ vi.mock('expo-router', () => ({
 }));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: (): void => {} }) },
+  AppState: {
+    currentState: 'active',
+    addEventListener: (): { remove: () => void } => ({ remove: (): void => {} }),
+  },
 }));
 vi.mock('expo-image-picker', () => ({}));
 vi.mock('expo-file-system', () => ({}));

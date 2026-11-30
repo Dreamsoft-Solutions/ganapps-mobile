@@ -281,6 +281,38 @@ export function isRetryableChatImageError(error: Error): boolean {
   return status === undefined || (typeof status === 'number' && status >= 500);
 }
 
+/** Longest a quiet resend waits for its conversation refetch before uploading anyway. */
+export const CHAT_IMAGE_RESEND_CHECK_TIMEOUT_MS: number = 5000;
+
+/** Longest a quiet resend waits, once the app is active, for sending to be allowed again. */
+export const CHAT_IMAGE_SEND_PERMISSION_WAIT_MS: number = 10_000;
+
+/**
+ * Resolves with a promise's value, or with `null` if it rejects or the time limit passes first.
+ *
+ * TanStack Query pauses a query while the device is offline, so a refetch can wait until the
+ * connection returns; a quiet resend checks the conversation without waiting that long.
+ *
+ * @param promise - Work to wait for, such as a conversation refetch
+ * @param timeoutMs - Longest wait in milliseconds
+ * @returns The value, or `null` when the work failed or took too long
+ */
+export function resolveWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  return new Promise<T | null>((resolve: (value: T | null) => void): void => {
+    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => resolve(null), timeoutMs);
+    promise.then(
+      (value: T): void => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (): void => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
+
 /** Busy answers a held photo waits out quietly, doubling the server's retry-after each time (2, 4, 8, 16 s). */
 export const CHAT_IMAGE_QUIET_BUSY_RETRIES: number = 4;
 
@@ -295,15 +327,15 @@ export const CHAT_IMAGE_QUIET_BUSY_RETRIES: number = 4;
  * answers. Any other failure of a resend is shown, so a photo that cannot reach the server gets
  * exactly one automatic retry.
  *
- * @param held - Held retry the failed attempt came from, or `null` for a send the user started
+ * @param previous - Quiet retry the failed attempt came from, or `null` for a send the user started
  * @param draft - Draft whose send failed
  * @param error - Normalized image-send failure
  * @param appWasAway - Whether the app left the foreground during the send or is not active now
  * @param now - Current time in epoch milliseconds
- * @returns The next held retry, or `null` when the composer should show the failure
+ * @returns The next quiet retry, or `null` when the composer should show the failure
  */
 export function planChatImageQuietRetry(
-  held: ChatImageQuietRetry | null,
+  previous: ChatImageQuietRetry | null,
   draft: ChatImageDraft,
   error: Error,
   appWasAway: boolean,
@@ -311,10 +343,11 @@ export function planChatImageQuietRetry(
 ): ChatImageQuietRetry | null {
   const retryAfterSeconds: number | null = getChatImageRetryAfterSeconds(error);
   if (appWasAway && isRetryableChatImageError(error) && retryAfterSeconds === null) {
-    return { draft, error, busyRetries: held?.busyRetries ?? 0, retryAt: now };
+    return { draft, error, busyRetries: previous?.busyRetries ?? 0, retryAt: now };
   }
-  if (!held || getChatImageErrorCode(error) !== 'MEDIA_CAPACITY_EXCEEDED' || retryAfterSeconds === null) return null;
-  const busyRetries: number = held.busyRetries + 1;
+  if (!previous || getChatImageErrorCode(error) !== 'MEDIA_CAPACITY_EXCEEDED' || retryAfterSeconds === null)
+    return null;
+  const busyRetries: number = previous.busyRetries + 1;
   if (busyRetries > CHAT_IMAGE_QUIET_BUSY_RETRIES) return null;
   return { draft, error, busyRetries, retryAt: now + retryAfterSeconds * 1000 * 2 ** (busyRetries - 1) };
 }

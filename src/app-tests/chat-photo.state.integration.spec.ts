@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import type { ImagePickerAsset, ImagePickerResult } from 'expo-image-picker';
 import { createElement, type ReactElement, useState } from 'react';
@@ -440,22 +440,31 @@ const imageSends: {
   processing: null,
 };
 
-/** Rejects an upload the way the server does while it is still processing this user's earlier photo. */
-function imagesBusy(config: InternalAxiosRequestConfig): never {
+/** Rejects an upload with the server's error envelope, the way axios reports an HTTP error. */
+function rejectUpload(
+  config: InternalAxiosRequestConfig,
+  status: number,
+  statusText: string,
+  body: { errorCode: string; message: string; details?: Record<string, unknown> },
+): never {
   const response: AxiosResponse = {
     config,
-    data: {
-      success: false,
-      statusCode: 503,
-      errorCode: 'MEDIA_CAPACITY_EXCEEDED',
-      message: 'Image processing is busy. Try again shortly.',
-      details: { retryAfterSeconds: 1 },
-    },
-    status: 503,
-    statusText: 'Service Unavailable',
+    data: { success: false, statusCode: status, ...body },
+    status,
+    statusText,
     headers: {},
   };
-  throw new AxiosError('Request failed with status code 503', AxiosError.ERR_BAD_RESPONSE, config, undefined, response);
+  const code: string = status >= 500 ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST;
+  throw new AxiosError(`Request failed with status code ${status}`, code, config, undefined, response);
+}
+
+/** Rejects an upload the way the server does while it is still processing this user's earlier photo. */
+function imagesBusy(config: InternalAxiosRequestConfig): never {
+  return rejectUpload(config, 503, 'Service Unavailable', {
+    errorCode: 'MEDIA_CAPACITY_EXCEEDED',
+    message: 'Image processing is busy. Try again shortly.',
+    details: { retryAfterSeconds: 1 },
+  });
 }
 
 /** Ends the server's processing of the earlier upload, storing its message unless the upload was cut off. */
@@ -466,19 +475,10 @@ function finishProcessing(arrives: boolean): void {
 
 /** Rejects an upload the way the server does when its client message ID already belongs to a message. */
 function clientMessageIdReused(config: InternalAxiosRequestConfig): never {
-  const response: AxiosResponse = {
-    config,
-    data: {
-      success: false,
-      statusCode: 409,
-      errorCode: 'CLIENT_MESSAGE_ID_REUSED',
-      message: 'Client message ID is already in use',
-    },
-    status: 409,
-    statusText: 'Conflict',
-    headers: {},
-  };
-  throw new AxiosError('Request failed with status code 409', AxiosError.ERR_BAD_REQUEST, config, undefined, response);
+  return rejectUpload(config, 409, 'Conflict', {
+    errorCode: 'CLIENT_MESSAGE_ID_REUSED',
+    message: 'Client message ID is already in use',
+  });
 }
 
 function chatServer(config: InternalAxiosRequestConfig): AxiosResponse {
@@ -572,7 +572,9 @@ function composer(): PhotoComposer {
   return runtime.composer as PhotoComposer;
 }
 
-const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+const client = new QueryClient({
+  defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { networkMode: 'always' } },
+});
 const originalAdapter: typeof axiosInstance.defaults.adapter = axiosInstance.defaults.adapter;
 let root: Root | null = null;
 
@@ -605,6 +607,7 @@ afterEach((): void => {
   runtime.shownImageErrors.clear();
   runtime.setFirstSendAllowed = null;
   appState.current = 'active';
+  onlineManager.setOnline(true);
   imageSends.failNext = false;
   imageSends.loseNextResponse = false;
   imageSends.reuseNext = null;
@@ -711,10 +714,7 @@ describe.each([
   });
 
   it('clears the photo once its message is in the conversation, even though the send response was lost', async (): Promise<void> => {
-    await openComposer(Component);
-    pickRecentIphonePhoto();
-    await composer().pickImage();
-    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('ready'));
+    await readyPhoto(Component);
 
     imageSends.loseNextResponse = true;
     await composer().sendImage();
@@ -726,11 +726,24 @@ describe.each([
     expect(imageSends.attempts).toBe(1);
   });
 
+  it('shows the retry state at once when the app comes back with no network', async (): Promise<void> => {
+    await readyPhoto(Component);
+
+    moveApp('background');
+    imageSends.failNext = true;
+    await composer().sendImage();
+    await settle();
+    onlineManager.setOnline(false);
+    imageSends.failNext = true;
+    moveApp('active');
+
+    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('retryable-failure'));
+    expect(imageSends.attempts).toBe(2);
+    expect(runtime.shownImageErrors.size).toBe(1);
+  });
+
   it('clears the photo quietly when the server already has its message under the same ID', async (): Promise<void> => {
-    await openComposer(Component);
-    pickRecentIphonePhoto();
-    await composer().pickImage();
-    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('ready'));
+    await readyPhoto(Component);
 
     imageSends.reuseNext = 'already-stored';
     await composer().sendImage();
@@ -867,10 +880,7 @@ describe.each([
   });
 
   it('asks for the photo again when its ID belongs to a message that is not in the conversation', async (): Promise<void> => {
-    await openComposer(Component);
-    pickRecentIphonePhoto();
-    await composer().pickImage();
-    await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('ready'));
+    await readyPhoto(Component);
 
     imageSends.reuseNext = 'other-image';
     await composer().sendImage();
@@ -1027,4 +1037,21 @@ it('resends a first Direct Chat photo once sending is allowed again after the ap
   expect(imageSends.clientMessageIds).toEqual([draft.clientMessageId, draft.clientMessageId]);
   expect(imageSends.stored).toHaveLength(1);
   expect(runtime.shownImageErrors.size).toBe(0);
+});
+
+it('shows the retry state when sending is still not allowed well after the app is back', async (): Promise<void> => {
+  await readyPhoto(FirstDirectChatComposer);
+
+  moveApp('background');
+  imageSends.failNext = true;
+  await composer().sendImage();
+  await settle();
+  runtime.setFirstSendAllowed?.(false);
+  moveApp('active');
+  await settle();
+  expect(composer().imageDraft?.status).toBe('checking');
+
+  await vi.waitFor((): void => expect(composer().imageDraft?.status).toBe('retryable-failure'), { timeout: 15_000 });
+  expect(imageSends.attempts).toBe(1);
+  expect(runtime.shownImageErrors.size).toBe(1);
 });

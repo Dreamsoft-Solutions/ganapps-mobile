@@ -1,4 +1,4 @@
-import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
+import { type InfiniteData, onlineManager, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus, type NativeEventSubscription } from 'react-native';
@@ -53,6 +53,8 @@ import {
 import { markMessageUnsent, patchMessageInPages } from '@/utils/chat-engagement';
 import {
   CHAT_IMAGE_PICKER_OPTIONS,
+  CHAT_IMAGE_RESEND_CHECK_TIMEOUT_MS,
+  CHAT_IMAGE_SEND_PERMISSION_WAIT_MS,
   canSubmitChatImageDraft,
   getChatImagePrecheckError,
   isChatImageMessageIdReused,
@@ -60,6 +62,7 @@ import {
   isChatImageMessageInConversation,
   normalizeChatImageError,
   planChatImageQuietRetry,
+  resolveWithin,
   toChatImageAsset,
   updateChatImageDraftAfterFailure,
 } from '@/utils/chat-image';
@@ -67,7 +70,7 @@ import { isUserBlocked } from '@/utils/moderation';
 import { prepareUploadPhoto } from '@/utils/photo-upload';
 
 /** A quiet photo retry and the Event Chat it belongs to, so it is never sent after the user changes chats. */
-type HeldImageRetry = ChatImageQuietRetry & { ganapId: string };
+type ChatQuietRetry = ChatImageQuietRetry & { ganapId: string };
 
 /** A failed in-memory send that can be retried with the same client id. */
 export interface FailedDraft {
@@ -195,6 +198,10 @@ function removeHiddenMessage(
  * Calling with no Ganap id is supported for shared list screens: it remains
  * idle and never creates a history query or socket room.
  *
+ * A photo whose send fails while the app is away keeps its sending state and is
+ * resent quietly once the app is active again (see `planChatImageQuietRetry`);
+ * a photo whose message reaches the conversation clears from the composer.
+ *
  * @param ganapId - Optional Event Chat Ganap id
  * @param enabled - Optional route/access guard
  * @returns Named Event Chat aggregate state and actions
@@ -220,11 +227,12 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   const [imagePickerError, setImagePickerError] = useState<Error | null>(null);
   const [imageRetryClock, setImageRetryClock] = useState<number>(Date.now());
   const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
-  const [heldImageRetry, setHeldImageRetry] = useState<HeldImageRetry | null>(null);
+  const [quietImageRetry, setQuietImageRetry] = useState<ChatQuietRetry | null>(null);
   const [connectionState, setConnectionState] = useState<ChatConnectionState>(chatSocketClient.getConnectionState());
   const inFlightIds = useRef<Set<string>>(new Set<string>());
   const inFlightImageIds = useRef<Set<string>>(new Set<string>());
   const imageSendsAway = useRef<Set<string>>(new Set<string>());
+  const appActiveSince = useRef<number>(Date.now());
   const imagePreparationInFlight = useRef<boolean>(false);
   const readCursor = useRef<ChatMessage | null>(null);
   const previousConversationId = useRef<string | null>(null);
@@ -397,7 +405,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
     setAccessRevoked(false);
     setImageDraft(null);
     setImagePickerError(null);
-    setHeldImageRetry(null);
+    setQuietImageRetry(null);
   }, [ganapId]);
 
   useEffect((): (() => void) | undefined => {
@@ -414,9 +422,8 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
     const subscription: NativeEventSubscription = AppState.addEventListener(
       'change',
       (nextState: AppStateStatus): void => {
-        if (nextState !== 'active') {
-          for (const clientMessageId of inFlightImageIds.current) imageSendsAway.current.add(clientMessageId);
-        }
+        if (nextState === 'active') appActiveSince.current = Date.now();
+        else for (const clientMessageId of inFlightImageIds.current) imageSendsAway.current.add(clientMessageId);
         setAppState(nextState);
       },
     );
@@ -571,7 +578,7 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
   }, [imageDraft?.status]);
 
   const submitImage = useCallback(
-    async (draft: ChatImageDraft, held: ChatImageQuietRetry | null = null): Promise<void> => {
+    async (draft: ChatImageDraft, retry: ChatImageQuietRetry | null = null): Promise<void> => {
       if (!canSubmitChatImageDraft(draft, sessionQuery.data?.canSend === true, accessLost, inFlightImageIds.current))
         return;
       inFlightImageIds.current.add(draft.clientMessageId);
@@ -606,14 +613,14 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
           if (!arrived) setImagePickerError(new Error('This image could not be sent. Choose it again.'));
         } else {
           const nextRetry: ChatImageQuietRetry | null = planChatImageQuietRetry(
-            held,
+            retry,
             draft,
             error,
             imageSendsAway.current.has(draft.clientMessageId) || AppState.currentState !== 'active',
             Date.now(),
           );
           if (nextRetry) {
-            setHeldImageRetry({ ...nextRetry, ganapId });
+            setQuietImageRetry({ ...nextRetry, ganapId });
           } else {
             setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
               updateChatImageDraftAfterFailure(current, draft, error),
@@ -628,46 +635,58 @@ export function useChat(ganapId = '', enabled = true): UseChatResult {
     [accessLost, ganapId, messagesQuery.refetch, sendImageMutation, sessionQuery.data],
   );
 
-  const resendHeldImage = useCallback(
-    async (held: ChatImageQuietRetry): Promise<void> => {
-      const refreshed = await messagesQuery.refetch().catch((): null => null);
-      if (isChatImageMessageInPages(held.draft.clientMessageId, refreshed?.data?.pages)) return;
+  const resendQuietImage = useCallback(
+    async (retry: ChatImageQuietRetry): Promise<void> => {
+      const refreshed = onlineManager.isOnline()
+        ? await resolveWithin(messagesQuery.refetch(), CHAT_IMAGE_RESEND_CHECK_TIMEOUT_MS)
+        : null;
+      if (isChatImageMessageInPages(retry.draft.clientMessageId, refreshed?.data?.pages)) return;
       if (
-        canSubmitChatImageDraft(held.draft, sessionQuery.data?.canSend === true, accessLost, inFlightImageIds.current)
+        canSubmitChatImageDraft(retry.draft, sessionQuery.data?.canSend === true, accessLost, inFlightImageIds.current)
       ) {
-        await submitImage(held.draft, held);
+        await submitImage(retry.draft, retry);
         return;
       }
       setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
-        updateChatImageDraftAfterFailure(current, held.draft, held.error),
+        updateChatImageDraftAfterFailure(current, retry.draft, retry.error),
       );
     },
     [accessLost, messagesQuery.refetch, sessionQuery.data?.canSend, submitImage],
   );
 
   useEffect((): (() => void) | undefined => {
-    if (!heldImageRetry || heldImageRetry.ganapId !== ganapId || appState !== 'active') return undefined;
-    if (!accessLost && sessionQuery.data?.canSend !== true) return undefined;
-    const held: ChatImageQuietRetry = heldImageRetry;
+    if (!quietImageRetry || quietImageRetry.ganapId !== ganapId || appState !== 'active') return undefined;
+    const retry: ChatImageQuietRetry = quietImageRetry;
     const stillSending: boolean =
-      imageDraft?.clientMessageId === held.draft.clientMessageId &&
-      !isChatImageMessageInConversation(held.draft.clientMessageId, messagesQuery.messages);
+      imageDraft?.clientMessageId === retry.draft.clientMessageId &&
+      !isChatImageMessageInConversation(retry.draft.clientMessageId, messagesQuery.messages);
+    const sendAllowed: boolean = accessLost || sessionQuery.data?.canSend === true;
+    const startAt: number = sendAllowed
+      ? retry.retryAt
+      : Math.max(retry.retryAt, appActiveSince.current) + CHAT_IMAGE_SEND_PERMISSION_WAIT_MS;
     const timer: ReturnType<typeof setTimeout> = setTimeout(
       (): void => {
-        setHeldImageRetry(null);
-        if (stillSending) void resendHeldImage(held);
+        setQuietImageRetry(null);
+        if (!stillSending) return;
+        if (sendAllowed) {
+          void resendQuietImage(retry);
+          return;
+        }
+        setImageDraft((current: ChatImageDraft | null): ChatImageDraft | null =>
+          updateChatImageDraftAfterFailure(current, retry.draft, retry.error),
+        );
       },
-      stillSending ? Math.max(0, held.retryAt - Date.now()) : 0,
+      stillSending ? Math.max(0, startAt - Date.now()) : 0,
     );
     return (): void => clearTimeout(timer);
   }, [
     accessLost,
     appState,
     ganapId,
-    heldImageRetry,
+    quietImageRetry,
     imageDraft?.clientMessageId,
     messagesQuery.messages,
-    resendHeldImage,
+    resendQuietImage,
     sessionQuery.data?.canSend,
   ]);
 
