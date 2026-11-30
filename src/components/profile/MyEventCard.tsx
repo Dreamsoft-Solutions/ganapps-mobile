@@ -1,0 +1,163 @@
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
+import { Bookmark, Calendar, Clock } from 'lucide-react-native';
+import { type ReactElement, useState } from 'react';
+import { type AccessibilityActionEvent, Pressable, View } from 'react-native';
+import { useImage } from 'react-native-skia';
+import { Glass } from '@/components/common/Glass';
+import { useLiveGlassEnabled } from '@/components/common/GlassBackdrop';
+import { IconButton } from '@/components/common/IconButton';
+import { Text } from '@/components/common/Text';
+import { Routes } from '@/constants/routes';
+import { BorderRadius, Colors, Spacing } from '@/constants/theme';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import type { RegistrationStatus } from '@/types/ganap.types';
+import type { JoinedGanap, SavedGanap } from '@/types/profile.types';
+import { formatFeedEventTimeRange } from '@/utils/formatting';
+import { FeedbackFormAction } from './JoinedGanapCard';
+
+/** What a joined registration reads as on the card. */
+const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
+  PENDING: 'Pending',
+  REGISTERED: 'Going',
+  WAITLISTED: 'Waitlisted',
+  CANCELLED: 'Cancelled',
+  REJECTED: 'Rejected',
+  ATTENDED: 'Attended',
+  EVICTED: 'Removed',
+};
+
+/** Fills the thumbnail. `expo-image` drops a `className`, so this is a style. */
+const FILL = { width: '100%', height: '100%' } as const;
+
+/** Lines the feedback form up with the text column: the card padding, the thumbnail and the gap after it. */
+const FEEDBACK_INSET: number = Spacing.sm + 96 + Spacing.md;
+
+/** Props for {@link MyEventCard}. */
+export interface MyEventCardProps {
+  /** A joined event (shows its registration and feedback form) or a saved one (shows the save toggle). */
+  ganap: JoinedGanap | SavedGanap;
+  /** A muted note after the status, such as `In 3 days` or `Saved today`; `null` for none. */
+  note: string | null;
+  /** Opens the event. */
+  onPress: () => void;
+  /** Removes a saved event. Draws the filled bookmark at the top right. */
+  onUnsave?: () => void;
+}
+
+/**
+ * Narrows a My events row to a joined one.
+ */
+function isJoined(ganap: JoinedGanap | SavedGanap): ganap is JoinedGanap {
+  return 'registrationStatus' in ganap;
+}
+
+/**
+ * One event on the Events tab: the event's image on the left and its details on the right, on a glass
+ * card over the same image, blurred, so each event tints its own row. Without an image, or with live glass
+ * off, the card draws the Solid tier and the thumbnail shows a calendar.
+ *
+ * Screen readers get one button for the event with a "View organizer" action; the save toggle and the
+ * feedback form are their own controls beside it.
+ *
+ * @param props - The event, its note, the open handler and the optional unsave handler.
+ * @returns The event card.
+ * @example
+ * <MyEventCard ganap={item} note={formatEventDistance(item)} onPress={(): void => open(item.id)} />
+ */
+export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps): ReactElement {
+  const theme = useResolvedTheme();
+  const router = useRouter();
+  const liveGlass: boolean = useLiveGlassEnabled();
+  const cover = useImage(liveGlass && ganap.coverImage ? ganap.coverImage : null);
+  const [pressed, setPressed] = useState<boolean>(false);
+  const joined: JoinedGanap | null = isJoined(ganap) ? ganap : null;
+  const status: string | null = joined ? REGISTRATION_LABELS[joined.registrationStatus] : null;
+  const time: string = formatFeedEventTimeRange(ganap.startDate, ganap.endDate);
+  const viewBusinessLabel = `View ${ganap.businessName} organization profile`;
+  const muted: string = Colors[theme]['on-glass-muted'];
+  const saveColor: string = Colors[theme].save;
+
+  const openBusiness = (): void => {
+    router.push(Routes.businessProfile(ganap.businessId, 'my-events'));
+  };
+
+  return (
+    <View className="mb-sm">
+      <Glass variant="strong" rim="md" radius={BorderRadius.xl} image={cover} pressed={pressed}>
+        <Pressable
+          onPress={onPress}
+          onPressIn={(): void => setPressed(true)}
+          onPressOut={(): void => setPressed(false)}
+          accessibilityRole="button"
+          accessibilityLabel={[ganap.title, time, ganap.businessName, status, note].filter(Boolean).join(', ')}
+          accessibilityActions={[{ name: 'viewBusiness', label: viewBusinessLabel }]}
+          onAccessibilityAction={(event: AccessibilityActionEvent): void => {
+            if (event.nativeEvent.actionName === 'viewBusiness') openBusiness();
+          }}
+          className="flex-row items-center gap-md p-sm"
+        >
+          <View className="h-24 w-24 overflow-hidden rounded-lg bg-muted">
+            {ganap.coverImage ? (
+              <Image source={{ uri: ganap.coverImage }} contentFit="cover" style={FILL} />
+            ) : (
+              <View className="h-full w-full items-center justify-center">
+                <Calendar size={26} color={muted} />
+              </View>
+            )}
+          </View>
+
+          <View className={`min-w-0 flex-1 gap-1 ${onUnsave ? 'pr-xl' : ''}`}>
+            <Text className="font-allo-bold text-body-xl text-foreground" numberOfLines={2}>
+              {ganap.title}
+            </Text>
+            <View className="flex-row items-center gap-xs">
+              <Clock size={14} color={muted} />
+              <Text className="flex-1 text-body-md text-muted-foreground" numberOfLines={1}>
+                {time}
+              </Text>
+            </View>
+            <Pressable
+              onPress={openBusiness}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={viewBusinessLabel}
+              className="max-w-full self-start active:opacity-70"
+            >
+              <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
+                {ganap.businessName}
+              </Text>
+            </Pressable>
+            {status || note ? (
+              <Text className="text-label-md text-muted-foreground" numberOfLines={1}>
+                {status ? <Text className="font-allo-bold text-label-md text-foreground">{status}</Text> : null}
+                {status && note ? ' · ' : null}
+                {note}
+              </Text>
+            ) : null}
+          </View>
+        </Pressable>
+
+        {joined?.hasPostAttendanceForm === true ? (
+          <View className="pb-sm pr-sm" style={{ paddingLeft: FEEDBACK_INSET }}>
+            <FeedbackFormAction ganap={joined} />
+          </View>
+        ) : null}
+      </Glass>
+
+      {onUnsave ? (
+        <View className="absolute right-xs top-xs">
+          <IconButton
+            size="sm"
+            variant="ghost"
+            selected
+            onPress={onUnsave}
+            accessibilityLabel={`Remove ${ganap.title} from saved events`}
+          >
+            <Bookmark size={18} color={saveColor} fill={saveColor} />
+          </IconButton>
+        </View>
+      ) : null}
+    </View>
+  );
+}

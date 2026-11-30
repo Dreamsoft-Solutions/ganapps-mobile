@@ -1,64 +1,82 @@
+import { Search, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { SegmentControl, type SegmentControlOption } from '@/components/common/SegmentControl';
+import { TextInput, View } from 'react-native';
+import { Chip } from '@/components/common/Chip';
+import { Glass } from '@/components/common/Glass';
+import { IconButton } from '@/components/common/IconButton';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { JoinedGanapsFilterBar } from '@/components/profile/JoinedGanapsFilterBar';
-import { JoinedGanapsList } from '@/components/profile/JoinedGanapsList';
-import { SavedGanapsList } from '@/components/profile/SavedGanapsList';
-import { Spacing } from '@/constants/theme';
+import { JoinedEventsList, SavedEventsList } from '@/components/profile/EventsList';
+import { Colors, Spacing } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
-import type { JoinedGanapFilters, JoinedGanapTimeFilter } from '@/types/profile.types';
 
-/** Which collection the My Events tab is showing. */
-type MyEventsSegment = 'joined' | 'saved';
+/** Which of the User's events the Events tab shows. */
+type EventsFilter = 'going' | 'saved' | 'past';
 
-const SEGMENTS: ReadonlyArray<SegmentControlOption<MyEventsSegment>> = [
-  { value: 'joined', label: 'Joined' },
+const FILTERS = [
+  { value: 'going', label: 'Going' },
   { value: 'saved', label: 'Saved' },
-];
+  { value: 'past', label: 'Past' },
+] as const satisfies ReadonlyArray<{ value: EventsFilter; label: string }>;
 
+/**
+ * The Events tab: the User's joined, saved and past events under a centred title, with a search bar and
+ * Going, Saved and Past chips pinned in the header. The search applies to whichever chip is selected.
+ *
+ * @returns The Events screen.
+ */
 export default function GanapsScreen(): ReactElement {
+  const theme = useResolvedTheme();
   const { contentClearance } = useTabBarInsets();
-  const [segment, setSegment] = useState<MyEventsSegment>('joined');
+  const [filter, setFilter] = useState<EventsFilter>('going');
   const [search, setSearch] = useState<string>('');
-  const [time, setTime] = useState<JoinedGanapTimeFilter>('UPCOMING');
-  const debouncedSearch: string = useDebouncedValue(search, 300);
-  const normalizedSearch: string = debouncedSearch.trim();
-  const { scrolled, onScroll } = useScrollEdge(`${segment}:${time}:${normalizedSearch}`);
-  const filters: JoinedGanapFilters = normalizedSearch.length > 0 ? { search: normalizedSearch, time } : { time };
+  const query: string = useDebouncedValue(search, 300).trim();
+  const { scrolled, onScroll } = useScrollEdge(`${filter}:${query}`);
+  const muted: string = Colors[theme]['muted-foreground'];
+  const chrome = { contentTopPadding: Spacing.xs, contentBottomPadding: contentClearance, onScroll };
 
   return (
     <View className="flex-1 bg-background">
-      <ScreenHeader title="My events" large scrolled={scrolled}>
-        <View className="px-md pt-sm">
-          <SegmentControl<MyEventsSegment>
-            value={segment}
-            options={SEGMENTS}
-            onChange={(value: MyEventsSegment): void => setSegment(value)}
-            label="My events view"
-          />
+      <ScreenHeader title="My events" centered scrolled={scrolled}>
+        <View className="px-md pb-sm">
+          <Glass variant="strong" rim="sm" className="h-touch flex-row items-center pl-md pr-xs">
+            <Search size={18} color={muted} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search events or organizers"
+              placeholderTextColor={muted}
+              accessibilityLabel="Search your events"
+              returnKeyType="search"
+              className="ml-sm flex-1 self-stretch text-input-md text-foreground"
+            />
+            {search.length > 0 ? (
+              <IconButton
+                size="sm"
+                variant="ghost"
+                accessibilityLabel="Clear search"
+                onPress={(): void => setSearch('')}
+              >
+                <X size={18} color={muted} />
+              </IconButton>
+            ) : null}
+          </Glass>
         </View>
-        {segment === 'joined' && (
-          <JoinedGanapsFilterBar
-            search={search}
-            time={time}
-            onSearchChange={(value: string): void => setSearch(value)}
-            onTimeChange={(value: JoinedGanapTimeFilter): void => setTime(value)}
-          />
-        )}
+        <View accessibilityRole="tablist" className="flex-row gap-xs px-md pb-sm">
+          {FILTERS.map(
+            ({ value, label }): ReactElement => (
+              <Chip key={value} label={label} selected={filter === value} onPress={(): void => setFilter(value)} />
+            ),
+          )}
+        </View>
       </ScreenHeader>
-      {segment === 'joined' ? (
-        <JoinedGanapsList
-          contentTopPadding={Spacing.md}
-          contentBottomPadding={contentClearance}
-          filters={filters}
-          onScroll={onScroll}
-        />
+      {filter === 'saved' ? (
+        <SavedEventsList search={query} {...chrome} />
       ) : (
-        <SavedGanapsList contentTopPadding={Spacing.md} contentBottomPadding={contentClearance} onScroll={onScroll} />
+        <JoinedEventsList key={filter} time={filter === 'going' ? 'UPCOMING' : 'PAST'} search={query} {...chrome} />
       )}
     </View>
   );

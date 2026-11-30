@@ -1,4 +1,4 @@
-import { formatFeedEventDate, formatRelativeDay } from '@/utils/formatting';
+import { formatRelativeDay } from '@/utils/formatting';
 
 /** The dates a dated list groups by: a start, and an end when the organizer set one. */
 export interface DatedEvent {
@@ -92,19 +92,18 @@ export function groupPastEvents<T extends DatedEvent>(events: readonly T[], now:
 }
 
 /**
- * The time line at the top of an event card: when it starts, when a running one ends, or how long ago it was.
+ * The note after an event's status: how far off or how long ago it is, or that it is running. Today and
+ * tomorrow return `null`, since the card's time line already says so.
  *
  * @param event - The event's dates.
  * @param now - The moment to compare against.
- * @returns `Today, 8:00 PM`, `In 3 days`, `Ends 5:00 PM`, `Ends tomorrow` or `2 weeks ago`.
+ * @returns `Happening now`, `In 3 days`, `2 weeks ago`, or `null`.
+ * @example
+ * formatEventDistance({ startDate: '2026-12-04T10:00:00Z' }, new Date('2026-11-30T09:00:00Z')); // 'In 4 days'
  */
-export function formatEventWhen(event: DatedEvent, now: Date = new Date()): string {
-  if (isHappeningNow(event, now) && event.endDate) {
-    return daysFromToday(event.endDate, now) === 0
-      ? `Ends ${new Date(event.endDate).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
-      : `Ends ${formatRelativeDay(event.endDate, now).toLowerCase()}`;
-  }
+export function formatEventDistance(event: DatedEvent, now: Date = new Date()): string | null {
+  if (isHappeningNow(event, now)) return 'Happening now';
   const days: number = daysFromToday(event.startDate, now);
-  if (days === 0 || days === 1) return formatFeedEventDate(event.startDate, now);
+  if (days === 0 || days === 1) return null;
   return formatRelativeDay(event.startDate, now);
 }
