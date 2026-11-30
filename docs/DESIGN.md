@@ -816,6 +816,26 @@ requests stay one chip away. It is an Operate screen.
   of the last message and the unread count. Unread rows set the name bold and the preview in `foreground`.
   The list skips the chats the carousel shows.
 
+### Profile
+
+The Profile tab (`(profile)/profile.tsx`) and the profile other Users see (`(chat)/friend-profile/[user-id]`,
+opened from Friends and from a Friend Code lookup) share one cover (`ProfileCover`, `ProfileCoverHeader`).
+
+- **Banner (`ProfileBanner`):** a Ganapps green field with contour lines and a dotted `brand-lime` route
+  ending at a pin, the same for everyone and in both themes, until Users can set their own (hub #313). It
+  runs under the status bar, which is light over it.
+- **Header:** regular-glass circles float over the banner: Edit profile, My code and Settings on your own
+  profile; Back, then Message and a "…" menu (Unfriend, Block user last in `destructive`) on another User's.
+  Once the banner scrolls away the header draws the Bar with the name, left-aligned, and the status bar
+  follows the theme.
+- **Identity:** the `lg` avatar centred over the banner's edge on a `background` ring, the name in
+  `headline-lg` (two lines, shrinking to fit), `@username · Since Nov 2026`, and the bio in full. An empty bio
+  on your own profile is an "Add a short bio" link.
+- **Stats:** Joined, Friends and Saved, each a 28/34 number over a `label-sm` label, split by hairlines, each
+  opening its list. Only your own profile has them; the server shares no counts for other Users.
+- **Below:** interests, then events as Events tab cards (`MyEventCard`): your latest joined events, or a
+  friend's Going events (no organizer or images are shared, so these show a calendar).
+
 ### Type roles
 
 | Role                                | Style                                                           | Weight   |
