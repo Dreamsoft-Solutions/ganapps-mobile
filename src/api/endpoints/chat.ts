@@ -25,6 +25,8 @@ export interface ChatConversationListParams {
   type?: 'EVENT' | 'DIRECT' | 'ALL';
   cursor?: string;
   limit?: number;
+  /** Matches an event chat's Ganap title or a direct chat friend's name; empty for none. */
+  search?: string;
 }
 
 /** Query parameters accepted by the Event Chat history endpoint. */
@@ -99,7 +101,7 @@ export const chatAPI = {
   listAllConversations: (params: Omit<ChatConversationListParams, 'type'> = {}): Promise<ChatConversationSummaryPage> =>
     axiosInstance
       .get<ChatConversationSummaryPage>('/chat/conversations', {
-        params: { type: 'ALL', cursor: params.cursor, limit: params.limit },
+        params: { type: 'ALL', cursor: params.cursor, limit: params.limit, search: params.search || undefined },
       })
       .then((res) => res.data),
 

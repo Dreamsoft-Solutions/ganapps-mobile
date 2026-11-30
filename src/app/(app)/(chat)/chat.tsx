@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Share } from 'react-native';
 import { FriendsHubView } from '@/components/friends/FriendsHubView';
 import { Routes } from '@/constants/routes';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { type FriendsHubSegment, useFriends } from '@/hooks/useFriends';
 import type { ChatConversationSummary } from '@/types/chat.types';
 import type { FriendRequestDirection } from '@/types/friends.types';
@@ -36,7 +37,15 @@ export default function ChatScreen(): ReactElement {
   const [isCodeOpen, setIsCodeOpen] = useState<boolean>(false);
   const [isAddFriendOpen, setIsAddFriendOpen] = useState<boolean>(friendCode !== undefined);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
-  const friends = useFriends({ segment, requestDirection, codeOpen: isCodeOpen, addFriendOpen: isAddFriendOpen });
+  const [search, setSearch] = useState<string>('');
+  const query: string = useDebouncedValue(search, 300).trim();
+  const friends = useFriends({
+    segment,
+    requestDirection,
+    codeOpen: isCodeOpen,
+    addFriendOpen: isAddFriendOpen,
+    search: query,
+  });
 
   useEffect((): void => {
     if (friendCode !== undefined) {
@@ -164,6 +173,9 @@ export default function ChatScreen(): ReactElement {
 
   return (
     <FriendsHubView
+      search={search}
+      onSearchChange={setSearch}
+      incomingCount={friends.incomingCount}
       segment={segment}
       requestDirection={requestDirection}
       summaries={friends.chatSummaries}

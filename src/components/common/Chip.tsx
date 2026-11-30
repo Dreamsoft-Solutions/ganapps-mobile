@@ -36,6 +36,9 @@ export const chipTextVariants = cva('text-body-md font-allo-semibold', {
 
 const CHIP_ICON_SIZE = 16;
 
+/** Chips draw about 36dp tall; this lifts the touch target to the 48dp floor (ADR 0005). */
+const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 2, right: 2 } as const;
+
 /** Props for {@link Chip}. */
 interface ChipProps extends VariantProps<typeof chipVariants> {
   label: string;
@@ -49,6 +52,8 @@ interface ChipProps extends VariantProps<typeof chipVariants> {
   accessibilityLabel?: string;
   /** `'switch'` announces a toggle with a checked state. Defaults to `'button'`. */
   role?: 'button' | 'switch';
+  /** A count after the label, such as pending requests; hidden at 0. */
+  count?: number;
 }
 
 /**
@@ -68,6 +73,7 @@ export function Chip({
   disabled = false,
   accessibilityLabel,
   role = 'button',
+  count = 0,
 }: ChipProps): ReactElement {
   const theme = useResolvedTheme();
   const handlePress = useCallback(() => {
@@ -84,6 +90,9 @@ export function Chip({
         </LucideProvider>
       ) : null}
       <Text className={chipTextVariants({ selected })}>{label}</Text>
+      {count > 0 ? (
+        <Text className={`${chipTextVariants({ selected })} opacity-70`}>{count > 99 ? '99+' : String(count)}</Text>
+      ) : null}
     </>
   );
 
@@ -92,8 +101,9 @@ export function Chip({
       onPress={handlePress}
       disabled={disabled}
       className={disabled ? 'opacity-50' : undefined}
+      hitSlop={CHIP_HIT_SLOP}
       accessibilityRole={role}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? (count > 0 ? `${label}, ${count}` : undefined)}
       accessibilityState={role === 'switch' ? { checked: selected, disabled } : { selected, disabled }}
     >
       {({ pressed }: PressableScaleState): ReactElement =>
