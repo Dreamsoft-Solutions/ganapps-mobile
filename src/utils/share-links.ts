@@ -40,7 +40,14 @@ function isLocalDevelopmentHost(hostname: string): boolean {
   );
 }
 
-function getShareWebOrigin(): URL {
+/**
+ * The web app's origin from `EXPO_PUBLIC_WEB_URL`, validated: HTTP(S), no credentials or path, and HTTPS
+ * unless it is a local development host.
+ *
+ * @returns The origin URL.
+ * @throws When `EXPO_PUBLIC_WEB_URL` is missing or unsafe.
+ */
+export function getShareWebOrigin(): URL {
   const configuredUrl: string | undefined = process.env.EXPO_PUBLIC_WEB_URL;
   if (!configuredUrl) {
     throw new Error('Set EXPO_PUBLIC_WEB_URL before creating share links.');

@@ -14,6 +14,7 @@ import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { RegistrationStatus } from '@/types/ganap.types';
 import type { JoinedGanap, SavedGanap } from '@/types/profile.types';
 import { formatFeedEventTimeRange } from '@/utils/formatting';
+import { resolveImageUrl } from '@/utils/image-url';
 
 /** What a joined registration reads as on the card. */
 const REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
@@ -55,9 +56,10 @@ function isJoined(ganap: JoinedGanap | SavedGanap): ganap is JoinedGanap {
 }
 
 /**
- * One event on the Events tab: the event's image on the left and its details on the right, on a glass
- * card over the same image, blurred, so each event tints its own row. Without an image, or with live glass
- * off, the card draws the Solid tier and the thumbnail shows a calendar.
+ * One event on the Events tab: the event's logo (its map pin image) on the left and its details on the
+ * right, on a glass card over its banner, blurred, so each event tints its own row. Both fall back to the
+ * cover image, as the event page does. Without any image, or with live glass off, the card draws the Solid
+ * tier and the thumbnail shows a calendar.
  *
  * Every card is the same height: the title takes one line and the feedback form is a pill on the status
  * line, not a button below. Screen readers get one button for the event with a "View organizer" action;
@@ -72,7 +74,11 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
   const theme = useResolvedTheme();
   const router = useRouter();
   const liveGlass: boolean = useLiveGlassEnabled();
-  const cover = useImage(liveGlass && ganap.coverImage ? ganap.coverImage : null);
+  const coverUrl: string | null = resolveImageUrl(ganap.coverImage);
+  const pinUrl: string | null = resolveImageUrl(ganap.mapPinImage);
+  const logo: string | null = pinUrl ?? coverUrl;
+  const banner: string | null = resolveImageUrl(ganap.bannerImage) ?? coverUrl;
+  const cover = useImage(liveGlass && banner ? banner : null);
   const [pressed, setPressed] = useState<boolean>(false);
   const joined: JoinedGanap | null = isJoined(ganap) ? ganap : null;
   const status: string | null = joined ? REGISTRATION_LABELS[joined.registrationStatus] : null;
@@ -109,8 +115,8 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
           style={{ height: CARD_HEIGHT }}
         >
           <View className="h-24 w-24 overflow-hidden rounded-lg bg-muted">
-            {ganap.coverImage ? (
-              <Image source={{ uri: ganap.coverImage }} contentFit="cover" style={FILL} />
+            {logo ? (
+              <Image source={{ uri: logo }} contentFit={pinUrl ? 'contain' : 'cover'} style={FILL} />
             ) : (
               <View className="h-full w-full items-center justify-center">
                 <Calendar size={26} color={muted} />

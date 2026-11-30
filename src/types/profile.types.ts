@@ -17,6 +17,10 @@ export interface JoinedGanap {
   status: string;
   tags: string[];
   coverImage?: string | null;
+  /** Wide banner the event page shows; fall back to `coverImage`. */
+  bannerImage?: string | null;
+  /** The event logo drawn in its map pin; fall back to `coverImage`. */
+  mapPinImage?: string | null;
   registrationStatus: RegistrationStatus;
   registeredAt: string;
   /** Whether attendees must submit the post-attendance form before rating. */
@@ -60,6 +64,10 @@ export interface SavedGanap {
   status: GanapStatus;
   tags: string[];
   coverImage?: string | null;
+  /** Wide banner the event page shows; fall back to `coverImage`. */
+  bannerImage?: string | null;
+  /** The event logo drawn in its map pin; fall back to `coverImage`. */
+  mapPinImage?: string | null;
   savedAt: string;
 }
 
