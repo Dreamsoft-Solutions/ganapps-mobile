@@ -33,9 +33,6 @@ const FILL = { width: '100%', height: '100%' } as const;
 /** Every card is this tall, the thumbnail plus its padding, so the list reads as an even column. */
 const CARD_HEIGHT: number = 96 + Spacing.sm * 2;
 
-/** Room the feedback pill takes at the end of the organizer and status lines. */
-const PILL_ROOM = { paddingRight: 92 } as const;
-
 /** Props for {@link MyEventCard}. */
 export interface MyEventCardProps {
   /** A joined event (shows its registration and feedback form) or a saved one (shows the save toggle). */
@@ -61,9 +58,10 @@ function isJoined(ganap: JoinedGanap | SavedGanap): ganap is JoinedGanap {
  * cover image, as the event page does. Without any image, or with live glass off, the card draws the Solid
  * tier and the thumbnail shows a calendar.
  *
- * Every card is the same height: the title takes one line and the feedback form is a pill on the status
- * line, not a button below. Screen readers get one button for the event with a "View organizer" action;
- * the save toggle and the feedback pill are their own controls beside it.
+ * Every card is the same height: the title takes one line, and an unanswered feedback form shows as
+ * "Feedback form waiting" on the status line. The card has one action, opening the event, where answering
+ * the form leads. Screen readers get one button for the event with a "View organizer" action; the save
+ * toggle is its own control beside it.
  *
  * @param props - The event, its note, the open handler and the optional unsave handler.
  * @returns The event card.
@@ -92,7 +90,9 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
       : joined.postAttendanceFormSubmittedAt
         ? 'sent'
         : 'open';
-  const noteLine: string | null = feedback === 'sent' ? [note, 'Feedback sent'].filter(Boolean).join(' · ') : note;
+  const noteLine: string | null =
+    feedback === 'open' ? 'Feedback form waiting' : feedback === 'sent' ? 'Feedback sent' : note;
+  const noteTone: string = feedback === 'open' ? 'font-allo-semibold text-primary-text' : '';
 
   const openBusiness = (): void => {
     router.push(Routes.businessProfile(ganap.businessId, 'my-events'));
@@ -140,43 +140,21 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
               accessibilityRole="button"
               accessibilityLabel={viewBusinessLabel}
               className="max-w-full self-start active:opacity-70"
-              style={feedback === 'open' ? PILL_ROOM : undefined}
             >
               <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
                 {ganap.businessName}
               </Text>
             </Pressable>
             {status || noteLine ? (
-              <Text
-                className="text-label-md text-muted-foreground"
-                style={feedback === 'open' ? PILL_ROOM : undefined}
-                numberOfLines={1}
-              >
+              <Text className="text-label-md text-muted-foreground" numberOfLines={1}>
                 {status ? <Text className="font-allo-bold text-label-md text-foreground">{status}</Text> : null}
                 {status && noteLine ? ' · ' : null}
-                {noteLine}
+                {noteLine ? <Text className={`text-label-md ${noteTone}`}>{noteLine}</Text> : null}
               </Text>
             ) : null}
           </View>
         </Pressable>
       </Glass>
-
-      {feedback === 'open' && joined ? (
-        <View className="absolute bottom-sm right-sm">
-          <Pressable
-            onPress={(): void => router.push(Routes.ganapFeedback(joined.id, 'form'))}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`Answer the feedback form for ${ganap.title}`}
-          >
-            {({ pressed: pillPressed }: { pressed: boolean }): ReactElement => (
-              <Glass variant="tint" rim="hair" pressed={pillPressed} className="h-7 justify-center px-sm">
-                <Text className="font-allo-semibold text-label-md">Feedback</Text>
-              </Glass>
-            )}
-          </Pressable>
-        </View>
-      ) : null}
 
       {onUnsave ? (
         <View className="absolute right-xs top-xs">
