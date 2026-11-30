@@ -101,6 +101,7 @@ export function IconButton({
       accessibilityState={{ disabled: Boolean(disabled), selected: Boolean(selected) }}
       className={`${sizeClassName} ${disabled ? 'opacity-50' : ''}`}
       scaleTo={0.94}
+      fill
     >
       {({ pressed }: PressableScaleState): ReactElement => {
         const icon = <LucideProvider color={iconColor}>{children}</LucideProvider>;

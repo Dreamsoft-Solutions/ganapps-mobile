@@ -322,6 +322,7 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
               scaleTo={0.94}
               onPress={(): void => navigation.navigate(tab.name)}
               className="flex-1"
+              fill
               accessibilityRole="tab"
               accessibilityLabel={hasUnreadForTab ? `${tab.label}, unread messages` : tab.label}
               accessibilityState={{ selected: isActive }}
