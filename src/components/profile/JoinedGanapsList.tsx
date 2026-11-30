@@ -14,7 +14,8 @@ import { Loading } from '@/components/common/Loading';
 import { Routes } from '@/constants/routes';
 import { useJoinedGanaps } from '@/hooks/useJoinedGanaps';
 import type { JoinedGanap, JoinedGanapFilters } from '@/types/profile.types';
-import { JoinedGanapCard } from './JoinedGanapCard';
+import { formatEventDistance } from '@/utils/event-sections';
+import { MyEventCard } from './MyEventCard';
 
 const JOINED_PAGE_SIZE: number = 20;
 
@@ -60,9 +61,9 @@ export function JoinedGanapsList({
         data={joinedGanaps.items}
         keyExtractor={(item: JoinedGanap): string => item.id}
         renderItem={({ item }: ListRenderItemInfo<JoinedGanap>): ReactElement => (
-          <JoinedGanapCard
+          <MyEventCard
             ganap={item}
-            businessReturnTo="my-events"
+            note={formatEventDistance(item)}
             onPress={(): void => {
               router.push(Routes.ganapDetail(item.id, 'my-events'));
             }}
