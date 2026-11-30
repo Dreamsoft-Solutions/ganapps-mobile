@@ -22,12 +22,12 @@ const SEGMENTS: ReadonlyArray<SegmentControlOption<MyEventsSegment>> = [
 
 export default function GanapsScreen(): ReactElement {
   const { contentClearance } = useTabBarInsets();
-  const { scrolled, onScroll } = useScrollEdge();
   const [segment, setSegment] = useState<MyEventsSegment>('joined');
   const [search, setSearch] = useState<string>('');
   const [time, setTime] = useState<JoinedGanapTimeFilter>('UPCOMING');
   const debouncedSearch: string = useDebouncedValue(search, 300);
   const normalizedSearch: string = debouncedSearch.trim();
+  const { scrolled, onScroll } = useScrollEdge(`${segment}:${time}:${normalizedSearch}`);
   const filters: JoinedGanapFilters = normalizedSearch.length > 0 ? { search: normalizedSearch, time } : { time };
 
   return (
