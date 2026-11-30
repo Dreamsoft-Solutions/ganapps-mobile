@@ -26,6 +26,7 @@ import { Text } from '@/components/common/Text';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { Colors, Spacing } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import type { ChatConversationSummary } from '@/types/chat.types';
 import type {
@@ -760,11 +761,14 @@ export function FriendsHubView({
   onLoadMore,
 }: FriendsHubViewProps): ReactElement {
   const { contentClearance } = useTabBarInsets();
+  const { scrolled, onScroll } = useScrollEdge();
   const theme = useResolvedTheme();
   return (
     <View className="flex-1 bg-background">
       <ScreenHeader
         title="Friends"
+        large
+        scrolled={scrolled}
         right={
           <IconButton accessibilityLabel="Open Friends privacy settings" onPress={onOpenSettings}>
             <Settings size={20} color={Colors[theme]['muted-foreground']} />
@@ -774,6 +778,8 @@ export function FriendsHubView({
       <ScrollView
         className="flex-1 px-md"
         showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={(): void => void onRefresh()} />}
         contentContainerStyle={{ paddingTop: Spacing.sm, paddingBottom: contentClearance }}
       >

@@ -17,6 +17,7 @@ import { useAuthQuery } from '@/hooks/queries/useAuthQuery';
 import { useAuth } from '@/hooks/useAuth';
 import { useJoinedGanaps } from '@/hooks/useJoinedGanaps';
 import { useProfilePrompt } from '@/hooks/useProfilePrompt';
+import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import type { JoinedGanap } from '@/types/profile.types';
 import { getQueryFailure } from '@/utils/query-failure';
@@ -31,6 +32,7 @@ const PROFILE_JOINED_PAGE_SIZE: number = 3;
 export default function ProfileScreen(): ReactElement {
   const router = useRouter();
   const { contentClearance } = useTabBarInsets();
+  const { scrolled, onScroll } = useScrollEdge();
   const { logout, logoutMutation } = useAuth();
   const profileQuery = useAuthQuery();
   const joinedGanaps = useJoinedGanaps(PROFILE_JOINED_PAGE_SIZE);
@@ -52,6 +54,8 @@ export default function ProfileScreen(): ReactElement {
     <View className="flex-1 bg-background">
       <ScreenHeader
         title="Profile"
+        large
+        scrolled={scrolled}
         right={
           <IconButton
             accessibilityLabel="Open settings"
@@ -67,6 +71,8 @@ export default function ProfileScreen(): ReactElement {
         className="flex-1"
         contentContainerStyle={{ paddingBottom: contentClearance }}
         showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
         {profilePrompt.isVisible && (
           <View className="px-md pt-md">

@@ -1,6 +1,13 @@
 import { useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
-import { FlatList, type ListRenderItemInfo, RefreshControl, View } from 'react-native';
+import {
+  FlatList,
+  type ListRenderItemInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  RefreshControl,
+  View,
+} from 'react-native';
 import { Empty } from '@/components/common/Empty';
 import { ErrorView } from '@/components/common/Error';
 import { Loading } from '@/components/common/Loading';
@@ -16,6 +23,8 @@ const SAVED_PAGE_SIZE: number = 20;
 export interface SavedGanapsListProps {
   contentTopPadding: number;
   contentBottomPadding: number;
+  /** Reports scrolling, so the screen header can draw its Bar (`useScrollEdge`). */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }
 
 /**
@@ -27,7 +36,11 @@ export interface SavedGanapsListProps {
  * @param props - Content insets owned by the surrounding tab chrome.
  * @returns The paginated saved Ganap list.
  */
-export function SavedGanapsList({ contentTopPadding, contentBottomPadding }: SavedGanapsListProps): ReactElement {
+export function SavedGanapsList({
+  contentTopPadding,
+  contentBottomPadding,
+  onScroll,
+}: SavedGanapsListProps): ReactElement {
   const router = useRouter();
   const savedGanaps = useSavedGanaps(SAVED_PAGE_SIZE);
   const { toggleSave } = useGanaps();
@@ -61,6 +74,8 @@ export function SavedGanapsList({ contentTopPadding, contentBottomPadding }: Sav
           }
         }}
         onEndReachedThreshold={0.5}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             testID="saved-ganaps-refresh-control"

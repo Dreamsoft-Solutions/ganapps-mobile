@@ -4,8 +4,10 @@ import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from '@/components/common/IconButton';
 import { Lobe } from '@/components/common/Lobe';
+import { HeaderBar } from '@/components/navigation/ScreenHeader';
 import { Text } from '@/components/common/Text';
 import { Spacing } from '@/constants/theme';
+import { useScrollEdge } from '@/hooks/useScrollEdge';
 
 /** Props for {@link AuthScreen}. */
 export interface AuthScreenProps {
@@ -52,28 +54,36 @@ export function AuthScreen({
 }: AuthScreenProps): ReactElement {
   const insets = useSafeAreaInsets();
   const bottomPad: number = insets.bottom + Spacing.md;
+  const { scrolled, onScroll } = useScrollEdge();
 
   return (
     <View className="flex-1 overflow-hidden bg-background">
       <Lobe size={460} top={-250} right={-230} opacity={0.9} />
 
-      <View className="min-h-touch flex-row items-center px-md" style={{ marginTop: insets.top + Spacing.md }}>
-        {onBack ? (
-          <IconButton variant="default" accessibilityLabel="Go back" accessibilityHint={backHint} onPress={onBack}>
-            <ArrowLeft size={20} />
-          </IconButton>
-        ) : null}
-        <View className="flex-1" />
-        {headerRight}
+      <View className="z-10" style={{ paddingTop: insets.top + Spacing.md }}>
+        <HeaderBar scrolled={scrolled} />
+        <View className="px-md pb-sm">
+          <View className="min-h-touch flex-row items-center">
+            {onBack ? (
+              <IconButton variant="default" accessibilityLabel="Go back" accessibilityHint={backHint} onPress={onBack}>
+                <ArrowLeft size={20} />
+              </IconButton>
+            ) : null}
+            <View className="flex-1" />
+            {headerRight}
+          </View>
+        </View>
       </View>
 
       <KeyboardAvoidingView className="flex-1" behavior="padding">
         <ScrollView
           className="flex-1"
-          contentContainerClassName="px-lg pt-lg"
+          contentContainerClassName="px-lg pt-sm"
           contentContainerStyle={footer ? undefined : { paddingBottom: bottomPad }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
         >
           <View className="mb-xl gap-xs">
             <Text className="font-allo-bold text-headline-lg text-foreground" accessibilityRole="header">
