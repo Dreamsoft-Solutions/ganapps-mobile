@@ -1,5 +1,5 @@
-import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
-import { ChevronRight, Ellipsis, QrCode, Search, Shield, Share2, UserPlus, X } from 'lucide-react-native';
+import type { UseMutationResult } from '@tanstack/react-query';
+import { ChevronRight, Ellipsis, QrCode, Search, Shield, UserPlus, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
 import {
@@ -20,13 +20,14 @@ import { Chip } from '@/components/common/Chip';
 import { Empty } from '@/components/common/Empty';
 import { Glass } from '@/components/common/Glass';
 import { ErrorView } from '@/components/common/Error';
+import { HeaderMenu } from '@/components/common/HeaderMenu';
 import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
-import { ShareQrCode } from '@/components/common/ShareQrCode';
 import { Text } from '@/components/common/Text';
+import { MyCodeSheet } from '@/components/friends/MyCodeSheet';
 import { EventChatCarousel, EventLogo, pickCarouselChats, UnreadBadge } from '@/components/friends/EventChatCarousel';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { BorderRadius, Colors, Spacing } from '@/constants/theme';
+import { Colors, Spacing } from '@/constants/theme';
 import { useEventTime } from '@/hooks/useEventTime';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
@@ -34,15 +35,12 @@ import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import type { ChatConversationSummary, EventChatSummary } from '@/types/chat.types';
 import { formatChatAgo, summaryPreview } from '@/utils/chat';
 import type {
-  FriendCode,
   FriendRequestDirection,
   FriendRequestItem,
   FriendRequestResult,
   FriendUserSummary,
 } from '@/types/friends.types';
-import { formatFriendCode, getFriendErrorMessage } from '@/utils/friends';
-import { getQueryFailure } from '@/utils/query-failure';
-import { buildFriendShareUrl } from '@/utils/share-links';
+import { getFriendErrorMessage } from '@/utils/friends';
 
 /** Top-level segment names rendered by the Friends hub. */
 export type FriendsHubViewSegment = 'chats' | 'friends' | 'requests';
@@ -80,8 +78,6 @@ export interface FriendsHubViewProps {
   isFetchingNextPage: boolean;
   isCodeOpen: boolean;
   initialFriendCode?: string;
-  codeQuery: UseQueryResult<FriendCode, Error>;
-  isRegeneratingCode: boolean;
   isAddFriendOpen: boolean;
   lookupMutation: UseMutationResult<FriendUserSummary, Error, string>;
   createRequestMutation: UseMutationResult<FriendRequestResult, Error, string>;
@@ -94,8 +90,6 @@ export interface FriendsHubViewProps {
   onOpenSettings: () => void;
   onOpenCode: () => void;
   onCloseCode: () => void;
-  onRegenerateCode: () => void | Promise<void>;
-  onShareCode: (code: string) => void | Promise<void>;
   onOpenAddFriend: () => void;
   onCloseAddFriend: () => void;
   onLookup: (code: string) => void | Promise<void>;
@@ -319,149 +313,6 @@ function ActiveFriends({
 /**
  * The "…" menu under the header's right edge: My code and Privacy settings.
  */
-function HeaderMenu({
-  visible,
-  onClose,
-  onOpenCode,
-  onOpenSettings,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  onOpenCode: () => void;
-  onOpenSettings: () => void;
-}): ReactElement {
-  const insets = useSafeAreaInsets();
-  const theme = useResolvedTheme();
-  const muted: string = Colors[theme]['muted-foreground'];
-  const items = [
-    { key: 'code', label: 'My code', icon: <QrCode size={18} color={muted} />, onPress: onOpenCode },
-    { key: 'privacy', label: 'Privacy settings', icon: <Shield size={18} color={muted} />, onPress: onOpenSettings },
-  ] as const;
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close menu" className="flex-1" onPress={onClose}>
-        <View className="absolute right-md w-56" style={{ top: insets.top + Spacing.md + 52 }}>
-          <Glass variant="strong" rim="md" radius={BorderRadius.lg}>
-            {items.map(
-              (item): ReactElement => (
-                <Pressable
-                  key={item.key}
-                  accessibilityRole="menuitem"
-                  onPress={(): void => {
-                    onClose();
-                    item.onPress();
-                  }}
-                  className="h-touch flex-row items-center gap-sm px-md active:opacity-60"
-                >
-                  {item.icon}
-                  <Text className="text-body-lg text-foreground">{item.label}</Text>
-                </Pressable>
-              ),
-            )}
-          </Glass>
-        </View>
-      </Pressable>
-    </Modal>
-  );
-}
-
-function tryBuildFriendShareUrl(code: string | null): string | null {
-  if (!code) return null;
-  try {
-    return buildFriendShareUrl(code);
-  } catch {
-    return null;
-  }
-}
-
-function CodeModal({
-  visible,
-  query,
-  isRegenerating,
-  onClose,
-  onRegenerate,
-  onShare,
-}: {
-  visible: boolean;
-  query: UseQueryResult<FriendCode, Error>;
-  isRegenerating: boolean;
-  onClose: () => void;
-  onRegenerate: () => void | Promise<void>;
-  onShare: (code: string) => void | Promise<void>;
-}): ReactElement {
-  const insets = useSafeAreaInsets();
-  const code: string | null = query.data?.code ?? null;
-  const shareUrl: string | null = tryBuildFriendShareUrl(code);
-  const failure: Error | null = getQueryFailure(query);
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-      accessibilityViewIsModal
-    >
-      <View className="flex-1 bg-background px-md" style={{ paddingTop: insets.top + Spacing.md }}>
-        <View className="mb-lg flex-row items-center justify-between">
-          <Text className="font-allo-bold text-headline-md" accessibilityRole="header">
-            My code
-          </Text>
-          <IconButton accessibilityLabel="Close My code" onPress={onClose}>
-            <X size={20} />
-          </IconButton>
-        </View>
-        <ScrollView className="flex-1" contentContainerClassName="gap-md pb-lg">
-          {query.isLoading ? (
-            <Loading message="Loading your Friend Code" />
-          ) : failure ? (
-            <ErrorView
-              error={new Error(getFriendErrorMessage(failure, 'Unable to load your Friend Code.'))}
-              onRetry={(): void => void query.refetch()}
-            />
-          ) : code ? (
-            <View className="gap-md">
-              {shareUrl ? (
-                <ShareQrCode
-                  value={shareUrl}
-                  title="Scan to add me as a friend"
-                  details={[formatFriendCode(code), shareUrl]}
-                />
-              ) : (
-                <>
-                  <Card>
-                    <Text className="text-center text-label-md uppercase tracking-widest text-muted-foreground">
-                      Your Friend Code
-                    </Text>
-                    <Text
-                      className="mt-md text-center font-allo-bold text-headline-lg"
-                      accessibilityLabel={`Friend Code ${formatFriendCode(code)}`}
-                    >
-                      {formatFriendCode(code)}
-                    </Text>
-                  </Card>
-                  <Text accessibilityLiveRegion="polite" className="text-body-md text-muted-foreground">
-                    Link sharing is unavailable right now. You can still share your Friend Code.
-                  </Text>
-                </>
-              )}
-              <View className="gap-sm">
-                <Button variant="outline" onPress={(): void => void onShare(code)} leftIcon={<Share2 />}>
-                  {shareUrl ? 'Share code and link' : 'Share code'}
-                </Button>
-                <Button variant="secondary" loading={isRegenerating} disabled={isRegenerating} onPress={onRegenerate}>
-                  Regenerate code
-                </Button>
-              </View>
-            </View>
-          ) : (
-            <Empty message="Your Friend Code is unavailable." />
-          )}
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
-
 function getFriendRequestButtonLabel(sent: boolean, accepted: boolean): string {
   if (sent) return 'Friend request sent';
   if (accepted) return 'Friend request accepted';
@@ -822,7 +673,6 @@ export function FriendsHubView({
   isFetchingNextPage,
   isCodeOpen,
   initialFriendCode,
-  codeQuery,
   isAddFriendOpen,
   lookupMutation,
   createRequestMutation,
@@ -831,13 +681,10 @@ export function FriendsHubView({
   onRequestDirectionChange,
   onOpenSummary,
   onOpenProfile,
-  isRegeneratingCode,
   isRequestActionPending,
   onOpenSettings,
   onOpenCode,
   onCloseCode,
-  onRegenerateCode,
-  onShareCode,
   onOpenAddFriend,
   onCloseAddFriend,
   onLookup,
@@ -971,14 +818,7 @@ export function FriendsHubView({
               {requestNotice}
             </Text>
           )}
-          <CodeModal
-            visible={isCodeOpen}
-            query={codeQuery}
-            isRegenerating={isRegeneratingCode}
-            onClose={onCloseCode}
-            onRegenerate={onRegenerateCode}
-            onShare={onShareCode}
-          />
+          <MyCodeSheet visible={isCodeOpen} onClose={onCloseCode} />
           <AddFriendModal
             visible={isAddFriendOpen}
             initialCode={initialFriendCode}
@@ -997,8 +837,10 @@ export function FriendsHubView({
       <HeaderMenu
         visible={isMenuOpen}
         onClose={(): void => setIsMenuOpen(false)}
-        onOpenCode={onOpenCode}
-        onOpenSettings={onOpenSettings}
+        items={[
+          { key: 'code', label: 'My code', icon: QrCode, onPress: onOpenCode },
+          { key: 'privacy', label: 'Privacy settings', icon: Shield, onPress: onOpenSettings },
+        ]}
       />
     </View>
   );
