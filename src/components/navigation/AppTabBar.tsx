@@ -76,7 +76,7 @@ const TAB_ROUTES: TabRoute[] = [
     label: 'Map',
     renderGlyph: ({ isActive }: TabGlyphProps): ReactNode => <MarkGlyph isActive={isActive} />,
   },
-  { key: 'events', name: '(ganaps)', label: 'My events', icon: Calendar },
+  { key: 'events', name: '(ganaps)', label: 'Events', icon: Calendar },
   { key: 'chat', name: '(chat)', label: 'Friends', icon: MessageCircle },
   {
     key: 'profile',
@@ -322,6 +322,7 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
               scaleTo={0.94}
               onPress={(): void => navigation.navigate(tab.name)}
               className="flex-1"
+              fill
               accessibilityRole="tab"
               accessibilityLabel={hasUnreadForTab ? `${tab.label}, unread messages` : tab.label}
               accessibilityState={{ selected: isActive }}

@@ -43,7 +43,7 @@ export interface GanapScheduleModel {
 }
 
 /** Supported actions on the Event Details screen. */
-export type GanapAction = 'join' | 'leave' | 'complete-registration' | 'enter-hub' | null;
+export type GanapAction = 'join' | 'leave' | 'complete-registration' | 'enter-hub' | 'answer-feedback' | null;
 
 /** Confirmation copy for a destructive registration action. */
 export interface GanapActionConfirmation {
@@ -100,28 +100,33 @@ const LEAVE_WAITLIST_CONFIRMATION: GanapActionConfirmation = {
  * Builds the Event Hub entry model for a joined or attended registration.
  *
  * `REGISTERED` keeps Leave event available as a secondary action; `ATTENDED`
- * has nothing left to leave, so Enter Event Hub is the only action.
+ * has nothing left to leave, so Enter Event Hub is the only action, unless the
+ * post-attendance form is still unanswered: then answering it leads and the
+ * Event Hub follows.
  *
  * @param status - The caller's `REGISTERED` or `ATTENDED` registration status
- * @returns The status label with Enter Event Hub as primary
+ * @param feedbackFormPending - Whether an attended caller still owes the post-attendance form
+ * @returns The status label with the primary and optional secondary action
  */
-function eventHubAction(status: 'REGISTERED' | 'ATTENDED'): GanapActionModel {
+function eventHubAction(status: 'REGISTERED' | 'ATTENDED', feedbackFormPending: boolean): GanapActionModel {
   const primary = choice('enter-hub', 'Enter Event Hub');
   if (status === 'ATTENDED') {
-    return { statusLabel: 'Attended', primary, secondary: null };
+    return feedbackFormPending
+      ? { statusLabel: 'Attended', primary: choice('answer-feedback', 'Answer feedback form'), secondary: primary }
+      : { statusLabel: 'Attended', primary, secondary: null };
   }
   return {
-    statusLabel: 'Joined',
+    statusLabel: 'Going',
     primary,
     secondary: choice('leave', 'Leave event', LEAVE_EVENT_CONFIRMATION),
   };
 }
 
-function leaveOnlyAction(status: RegistrationStatus): GanapActionModel {
+function leaveOnlyAction(status: RegistrationStatus, feedbackFormPending: boolean): GanapActionModel {
   switch (status) {
     case 'PENDING':
       return {
-        statusLabel: 'Awaiting approval',
+        statusLabel: 'Requested',
         primary: choice('leave', 'Cancel request', CANCEL_REQUEST_CONFIRMATION),
         secondary: null,
       };
@@ -139,7 +144,7 @@ function leaveOnlyAction(status: RegistrationStatus): GanapActionModel {
       return statusOnly('Registration cancelled');
     case 'REGISTERED':
     case 'ATTENDED':
-      return eventHubAction(status);
+      return eventHubAction(status, feedbackFormPending);
   }
 }
 
@@ -173,9 +178,15 @@ export function getGanapCapacityModel(ganap: GanapDetail): GanapCapacityModel {
  * @param ganap - Ganap detail returned by the server.
  * @param now - Current time, injected for deterministic tests.
  * @param hasRegistrationForm - Whether the Ganap has registration questions; the detail response does not say.
+ * @param feedbackFormPending - Whether an attended caller still owes the post-attendance form. Defaults to `false`.
  * @returns The status and primary action model.
  */
-export function getGanapActionModel(ganap: GanapDetail, now: Date, hasRegistrationForm: boolean): GanapActionModel {
+export function getGanapActionModel(
+  ganap: GanapDetail,
+  now: Date,
+  hasRegistrationForm: boolean,
+  feedbackFormPending: boolean = false,
+): GanapActionModel {
   const lifecycleLabel = getGanapLifecycleLabel(ganap, now);
   const registration = ganap.myRegistration;
   if (hasRegistrationForm && registration?.status === 'PENDING' && registration.registrationFormSubmittedAt === null) {
@@ -186,7 +197,7 @@ export function getGanapActionModel(ganap: GanapDetail, now: Date, hasRegistrati
     };
   }
   if (registration?.status) {
-    const model = leaveOnlyAction(registration.status);
+    const model = leaveOnlyAction(registration.status, feedbackFormPending);
     return { ...model, statusLabel: lifecycleLabel ?? model.statusLabel };
   }
 

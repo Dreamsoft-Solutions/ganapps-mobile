@@ -140,6 +140,11 @@ export default function GanapDetailScreen(): ReactElement {
       return;
     }
 
+    if (action === 'answer-feedback') {
+      router.push(Routes.ganapFeedback(ganap.id, 'form'));
+      return;
+    }
+
     if (action === 'complete-registration') {
       router.push(Routes.ganapRegistration(ganap.id));
       return;

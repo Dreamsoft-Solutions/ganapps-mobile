@@ -15,6 +15,11 @@ export interface PressableScaleProps extends Omit<PressableProps, 'children' | '
   scaleTo?: number;
   /** Classes for the `Pressable`: only what places the control in its parent. */
   className?: string;
+  /**
+   * Stretches the content to fill a pressable with a set size, such as an icon button or a tab. Leave it off
+   * for content-sized controls: in a list that offers more height, a growing child fills it all (#310).
+   */
+  fill?: boolean;
 }
 
 const EASE_OUT: ReturnType<typeof cubicBezier> = cubicBezier(0.23, 1, 0.32, 1);
@@ -28,7 +33,13 @@ const EASE_OUT: ReturnType<typeof cubicBezier> = cubicBezier(0.23, 1, 0.32, 1);
  * @param props - Pressable props, the pressed scale and the content.
  * @returns The pressable with its scaling content.
  */
-export function PressableScale({ children, scaleTo = 0.97, className, ...rest }: PressableScaleProps): ReactElement {
+export function PressableScale({
+  children,
+  scaleTo = 0.97,
+  className,
+  fill = false,
+  ...rest
+}: PressableScaleProps): ReactElement {
   const reduced = useReducedMotion();
 
   return (
@@ -36,7 +47,7 @@ export function PressableScale({ children, scaleTo = 0.97, className, ...rest }:
       {({ pressed }: PressableStateCallbackType): ReactElement => (
         <Animated.View
           style={{
-            flexGrow: 1,
+            flexGrow: fill ? 1 : 0,
             transform: [{ scale: pressed && !reduced ? scaleTo : 1 }],
             transitionProperty: 'transform',
             transitionDuration: 160,

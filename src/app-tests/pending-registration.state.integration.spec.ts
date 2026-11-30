@@ -151,7 +151,7 @@ async function openEventDetails(): Promise<void> {
 }
 
 describe('Event Details for a pending registration', (): void => {
-  it('shows Awaiting approval and Cancel request for an approval-only event without questions', async (): Promise<void> => {
+  it('shows Requested and Cancel request for an approval-only event without questions', async (): Promise<void> => {
     server.detail = ganapDetail(true, 'PENDING', null);
     server.formBlocks = [];
 
@@ -159,7 +159,7 @@ describe('Event Details for a pending registration', (): void => {
 
     await vi.waitFor((): void =>
       expect(result().actionModel).toEqual({
-        statusLabel: 'Awaiting approval',
+        statusLabel: 'Requested',
         primary: {
           action: 'leave',
           label: 'Cancel request',
@@ -197,12 +197,12 @@ describe('Event Details for a pending registration', (): void => {
     });
   });
 
-  it('shows Awaiting approval after the form was submitted without checking the form', async (): Promise<void> => {
+  it('shows Requested after the form was submitted without checking the form', async (): Promise<void> => {
     server.detail = ganapDetail(true, 'PENDING', TIMESTAMP);
 
     await openEventDetails();
 
-    expect(result().actionModel?.statusLabel).toBe('Awaiting approval');
+    expect(result().actionModel?.statusLabel).toBe('Requested');
     expect(result().actionModel?.primary?.label).toBe('Cancel request');
     expect(result().isResolving).toBe(false);
     expect(server.formBlockRequests).toBe(0);
@@ -213,7 +213,7 @@ describe('Event Details for a pending registration', (): void => {
 
     await openEventDetails();
 
-    expect(result().actionModel?.statusLabel).toBe('Joined');
+    expect(result().actionModel?.statusLabel).toBe('Going');
     expect(result().isResolving).toBe(false);
     expect(server.formBlockRequests).toBe(0);
   });
@@ -250,7 +250,7 @@ describe('Event Details for a pending registration', (): void => {
     release([]);
 
     await vi.waitFor((): void => expect(result().isResolving).toBe(false));
-    expect(result().actionModel?.statusLabel).toBe('Awaiting approval');
+    expect(result().actionModel?.statusLabel).toBe('Requested');
     expect(result().actionModel?.primary?.label).toBe('Cancel request');
   });
 
@@ -292,6 +292,6 @@ describe('Event Details for a pending registration', (): void => {
     onlineManager.setOnline(true);
 
     await vi.waitFor((): void => expect(result().actionModel?.primary?.label).toBe('Cancel request'));
-    expect(result().actionModel?.statusLabel).toBe('Awaiting approval');
+    expect(result().actionModel?.statusLabel).toBe('Requested');
   });
 });

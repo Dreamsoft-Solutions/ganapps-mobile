@@ -79,3 +79,36 @@ export function formatFeedEventTimeRange(
   const endTime: string = endDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   return `${startLabel} – ${endTime}`;
 }
+
+/**
+ * Says how far a date is from today in calendar days, the way people say it: `Today`, `Tomorrow`,
+ * `In 3 days`, `2 weeks ago`, `3 months ago`.
+ *
+ * @param date - ISO date or Date instance
+ * @param now - The moment to compare against; defaults to the current time
+ * @returns A short relative label, capitalised to start a line
+ * @example
+ * formatRelativeDay('2026-12-02T10:00:00Z', new Date('2026-11-30T09:00:00Z')); // 'In 2 days'
+ */
+export function formatRelativeDay(date: string | Date, now: Date = new Date()): string {
+  const target: Date = typeof date === 'string' ? new Date(date) : date;
+  const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days: number = Math.round((targetDay.getTime() - today.getTime()) / DAY_MS);
+  const span: number = Math.abs(days);
+
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+
+  const [count, unit]: [number, string] =
+    span < 7
+      ? [span, 'day']
+      : span < 30
+        ? [Math.round(span / 7), 'week']
+        : span < 365
+          ? [Math.round(span / 30), 'month']
+          : [Math.round(span / 365), 'year'];
+  const amount = `${count} ${unit}${count === 1 ? '' : 's'}`;
+  return days > 0 ? `In ${amount}` : `${amount} ago`;
+}
