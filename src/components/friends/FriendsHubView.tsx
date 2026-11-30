@@ -1,5 +1,5 @@
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
-import { ChevronRight, MessageCircle, Settings, Share2, UserPlus, Users, X } from 'lucide-react-native';
+import { ChevronRight, Ellipsis, QrCode, Search, Shield, Share2, UserPlus, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
 import {
@@ -16,15 +16,32 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/common/Avatar';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
+import { Chip } from '@/components/common/Chip';
 import { Empty } from '@/components/common/Empty';
+import { Glass } from '@/components/common/Glass';
 import { ErrorView } from '@/components/common/Error';
 import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
-import { SegmentControl } from '@/components/common/SegmentControl';
 import { ShareQrCode } from '@/components/common/ShareQrCode';
 import { Text } from '@/components/common/Text';
+import { PrototypeSwitcher } from '@/components/dev/PrototypeSwitcher';
+import {
+  CHATS_VARIANTS,
+  type CardEvent,
+  type ChatsVariant,
+  type EventChatCardData,
+  EventChatCarousel,
+  EventChatFeatured,
+  EventChatGrid,
+  EventLogo,
+  formatAgo,
+  UnreadBadge,
+  useChatsDemo,
+  useEventChatCards,
+} from '@/components/friends/ChatsPrototype';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { Colors, Spacing } from '@/constants/theme';
+import { BorderRadius, Colors, Spacing } from '@/constants/theme';
+import { useEventTime } from '@/hooks/useEventTime';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
@@ -43,8 +60,23 @@ import { buildFriendShareUrl } from '@/utils/share-links';
 /** Top-level segment names rendered by the Friends hub. */
 export type FriendsHubViewSegment = 'chats' | 'friends' | 'requests';
 
+const HUB_SECTIONS = [
+  { value: 'chats', label: 'Chats' },
+  { value: 'friends', label: 'Friends' },
+  { value: 'requests', label: 'Requests' },
+] as const satisfies ReadonlyArray<{ value: FriendsHubViewSegment; label: string }>;
+
+const REQUEST_DIRECTIONS = [
+  { value: 'incoming', label: 'Incoming' },
+  { value: 'outgoing', label: 'Outgoing' },
+] as const satisfies ReadonlyArray<{ value: FriendRequestDirection; label: string }>;
+
 /** Props for the server-backed Friends hub surface. */
 export interface FriendsHubViewProps {
+  /** PROTOTYPE (#311): which event chat highlight to draw. */
+  variant: ChatsVariant;
+  /** PROTOTYPE (#311): adds stand-in chats and friends (`?demo=1`). */
+  demo: boolean;
   segment: FriendsHubViewSegment;
   requestDirection: FriendRequestDirection;
   summaries: ChatConversationSummary[];
@@ -88,13 +120,6 @@ export interface FriendsHubViewProps {
   onLoadMore: () => void | Promise<void>;
 }
 
-function formatChatTime(value: string | null): string {
-  if (!value) return 'No messages yet';
-  const date: Date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-}
-
 function summaryPreview(summary: ChatConversationSummary): string {
   if (!summary.lastMessage) return 'No messages yet';
   if (summary.lastMessage.type === 'IMAGE') return 'Photo';
@@ -106,55 +131,66 @@ function summaryTitle(summary: ChatConversationSummary): string {
   return summary.type === 'EVENT' ? summary.title : summary.friend.displayName;
 }
 
-function summaryKind(summary: ChatConversationSummary): string {
-  return summary.type === 'EVENT' ? 'Event chat' : 'Direct chat';
-}
-
-function ChatSummaryRow({ summary, onOpen }: { summary: ChatConversationSummary; onOpen: () => void }): ReactElement {
-  const theme = useResolvedTheme();
+/**
+ * One chat in the Chats list: the event logo or the friend's photo, the name and when the last message
+ * came, then one line of it with the unread count. Unread chats set the name and preview in `foreground`.
+ */
+function ChatSummaryRow({
+  summary,
+  event,
+  onOpen,
+}: {
+  summary: ChatConversationSummary;
+  event: CardEvent | null;
+  onOpen: () => void;
+}): ReactElement {
+  const now: Date = useEventTime();
   const title: string = summaryTitle(summary);
-  const kind: string = summaryKind(summary);
+  const kind: string = summary.type === 'EVENT' ? 'Event chat' : 'Direct chat';
   const stateLabel: string | null =
     summary.type === 'EVENT' && summary.readOnlyReason
       ? summary.readOnlyReason === 'CHAT_DISABLED'
         ? 'Chat off'
         : 'Read only'
       : null;
-  const unreadLabel: string = summary.unreadCount > 0 ? `, ${summary.unreadCount} unread` : '';
+  const unread: boolean = summary.unreadCount > 0;
   const preview: string = summaryPreview(summary);
+  const when: string = summary.lastMessage ? formatAgo(summary.lastMessage.sentAt, now) : '';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${kind}${stateLabel ? `, ${stateLabel}` : ''}: ${title}${unreadLabel}`}
+      accessibilityLabel={[`${kind}: ${title}`, stateLabel, unread ? `${summary.unreadCount} unread` : null, preview]
+        .filter(Boolean)
+        .join(', ')}
       onPress={onOpen}
       className="active:opacity-70"
     >
-      <Card className="mb-sm flex-row items-center">
-        <Avatar src={summary.type === 'DIRECT' ? summary.friend.displayPicture : null} name={title} size="sm" />
-        <View className="ml-sm min-w-0 flex-1">
-          <View className="flex-row items-center justify-between gap-sm">
-            <Text className="min-w-0 flex-1 font-allo-semibold text-body-lg" numberOfLines={1}>
+      <Card className="mb-sm flex-row items-center gap-sm">
+        {summary.type === 'EVENT' ? (
+          <EventLogo ganap={event} size={44} />
+        ) : (
+          <Avatar src={summary.friend.displayPicture} name={title} size="sm" />
+        )}
+        <View className="min-w-0 flex-1 gap-0.5">
+          <View className="flex-row items-center gap-sm">
+            <Text
+              className={`min-w-0 flex-1 text-body-lg ${unread ? 'font-allo-bold' : 'font-allo-semibold'}`}
+              numberOfLines={1}
+            >
               {title}
             </Text>
-            {summary.lastMessage && (
-              <Text className="text-label-sm text-muted-foreground">{formatChatTime(summary.lastMessage.sentAt)}</Text>
-            )}
+            <Text className="text-label-sm text-muted-foreground">{stateLabel ?? when}</Text>
           </View>
-          <Text className="mt-xs text-label-sm text-muted-foreground">
-            {stateLabel ? `${kind} · ${stateLabel}` : kind}
-          </Text>
-          <Text className="mt-xs min-w-0 flex-1 text-body-md text-muted-foreground" numberOfLines={2}>
-            {preview}
-          </Text>
-        </View>
-        {summary.unreadCount > 0 && (
-          <View className="ml-sm min-w-7 items-center rounded-full bg-primary px-sm py-xs">
-            <Text className="font-allo-semibold text-label-sm text-primary-foreground">
-              {summary.unreadCount > 99 ? '99+' : String(summary.unreadCount)}
+          <View className="flex-row items-center gap-sm">
+            <Text
+              className={`min-w-0 flex-1 text-body-md ${unread ? 'text-foreground' : 'text-muted-foreground'}`}
+              numberOfLines={1}
+            >
+              {preview}
             </Text>
+            <UnreadBadge count={summary.unreadCount} />
           </View>
-        )}
-        <MessageCircle className="ml-sm" size={16} color={Colors[theme]['primary-text']} />
+        </View>
       </Card>
     </Pressable>
   );
@@ -220,7 +256,11 @@ function RequestRow({
           <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
             @{request.user.username}
           </Text>
-          <Text className="mt-xs text-label-sm text-muted-foreground">Status: {request.status}</Text>
+          {request.status === 'PENDING' ? null : (
+            <Text className="mt-xs text-label-sm text-muted-foreground">
+              {request.status.charAt(0) + request.status.slice(1).toLowerCase().replace(/_/g, ' ')}
+            </Text>
+          )}
         </View>
       </Pressable>
       {direction === 'incoming' ? (
@@ -230,18 +270,18 @@ function RequestRow({
             disabled={isPending}
             loading={isPending}
             onPress={onAccept}
-            accessibilityHint="Accepts this incoming friend request"
+            accessibilityLabel={`Accept friend request from ${request.user.displayName}`}
           >
-            Accept friend request
+            Accept
           </Button>
           <Button
             size="sm"
             variant="outline"
             disabled={isPending}
             onPress={onReject}
-            accessibilityHint="Rejects this incoming friend request"
+            accessibilityLabel={`Reject friend request from ${request.user.displayName}`}
           >
-            Reject friend request
+            Reject
           </Button>
         </View>
       ) : (
@@ -252,9 +292,9 @@ function RequestRow({
             disabled={isPending}
             loading={isPending}
             onPress={onRevoke}
-            accessibilityHint="Revokes this outgoing friend request"
+            accessibilityLabel={`Revoke friend request to ${request.user.displayName}`}
           >
-            Revoke friend request
+            Revoke
           </Button>
         </View>
       )}
@@ -268,36 +308,87 @@ function ActiveFriends({
 }: {
   friends: FriendUserSummary[];
   onOpenProfile: (id: string) => void;
-}): ReactElement {
+}): ReactElement | null {
+  if (friends.length === 0) return null;
   return (
     <View className="mb-md">
-      <View className="mb-sm flex-row items-center">
-        <Users size={18} className="text-primary-text" />
-        <Text className="ml-sm font-allo-semibold text-headline-sm">Active friends</Text>
-      </View>
-      {friends.length === 0 ? (
-        <Text className="text-body-md text-muted-foreground">No friends are active right now.</Text>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-md">
-          {friends.map(
-            (friend: FriendUserSummary): ReactElement => (
-              <Pressable
-                key={friend.userId}
-                accessibilityRole="button"
-                accessibilityLabel={`Open active friend ${friend.displayName}`}
-                onPress={(): void => onOpenProfile(friend.userId)}
-                className="w-20 items-center active:opacity-70"
-              >
-                <Avatar src={friend.displayPicture} name={friend.displayName} size="md" />
-                <Text className="mt-xs text-center text-label-sm" numberOfLines={2}>
-                  {friend.displayName}
-                </Text>
-              </Pressable>
-            ),
-          )}
-        </ScrollView>
-      )}
+      <Text
+        accessibilityRole="header"
+        className="mx-md px-xs pb-xs font-allo-semibold text-label-md text-muted-foreground"
+      >
+        Active now
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-md px-md">
+        {friends.map(
+          (friend: FriendUserSummary): ReactElement => (
+            <Pressable
+              key={friend.userId}
+              accessibilityRole="button"
+              accessibilityLabel={`Open active friend ${friend.displayName}`}
+              onPress={(): void => onOpenProfile(friend.userId)}
+              className="w-14 items-center active:opacity-70"
+            >
+              <View>
+                <Avatar src={friend.displayPicture} name={friend.displayName} size="sm" />
+                <View className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background bg-primary" />
+              </View>
+              <Text className="mt-xs text-center text-label-sm" numberOfLines={1}>
+                {friend.displayName.split(' ')[0]}
+              </Text>
+            </Pressable>
+          ),
+        )}
+      </ScrollView>
     </View>
+  );
+}
+
+/**
+ * The "…" menu under the header's right edge: My code and Privacy settings.
+ */
+function HeaderMenu({
+  visible,
+  onClose,
+  onOpenCode,
+  onOpenSettings,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onOpenCode: () => void;
+  onOpenSettings: () => void;
+}): ReactElement {
+  const insets = useSafeAreaInsets();
+  const theme = useResolvedTheme();
+  const muted: string = Colors[theme]['muted-foreground'];
+  const items = [
+    { key: 'code', label: 'My code', icon: <QrCode size={18} color={muted} />, onPress: onOpenCode },
+    { key: 'privacy', label: 'Privacy settings', icon: <Shield size={18} color={muted} />, onPress: onOpenSettings },
+  ] as const;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable accessibilityLabel="Close menu" className="flex-1" onPress={onClose}>
+        <View className="absolute right-md w-56" style={{ top: insets.top + Spacing.md + 52 }}>
+          <Glass variant="strong" rim="md" radius={BorderRadius.lg}>
+            {items.map(
+              (item): ReactElement => (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="menuitem"
+                  onPress={(): void => {
+                    onClose();
+                    item.onPress();
+                  }}
+                  className="h-touch flex-row items-center gap-sm px-md active:opacity-60"
+                >
+                  {item.icon}
+                  <Text className="text-body-lg text-foreground">{item.label}</Text>
+                </Pressable>
+              ),
+            )}
+          </Glass>
+        </View>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -571,6 +662,9 @@ interface SegmentContentProps {
   onRetry: () => void | Promise<void>;
   onLoadMore: () => void | Promise<void>;
   requestMutationPending: boolean;
+  variant: ChatsVariant;
+  eventCards: EventChatCardData[];
+  searching: boolean;
 }
 
 function getSegmentItemCount({ segment, summaries, friends, requests }: SegmentContentProps): number {
@@ -619,15 +713,31 @@ function RequestSegment({
     requestDirection === 'incoming' ? 'No incoming friend requests.' : 'No outgoing friend requests.';
   return (
     <View>
-      <SegmentControl
-        label="Friend request direction"
-        value={requestDirection}
-        options={[
-          { value: 'incoming', label: 'Incoming' },
-          { value: 'outgoing', label: 'Outgoing' },
-        ]}
-        onChange={(value: FriendRequestDirection): void => onRequestDirectionChange(value)}
-      />
+      <View
+        accessibilityRole="tablist"
+        accessibilityLabel="Friend request direction"
+        className="mb-xs flex-row gap-md px-xs"
+      >
+        {REQUEST_DIRECTIONS.map(({ value, label }): ReactElement => {
+          const selected: boolean = value === requestDirection;
+          return (
+            <Pressable
+              key={value}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={(): void => onRequestDirectionChange(value)}
+              hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
+              className="h-10 justify-center active:opacity-60"
+            >
+              <Text
+                className={`text-body-md ${selected ? 'font-allo-semibold text-foreground' : 'text-muted-foreground'}`}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
       {requests.length === 0 ? (
         <Empty message={emptyMessage} />
       ) : (
@@ -653,8 +763,9 @@ function RequestSegment({
 function FriendsSegment({
   friends,
   onOpenProfile,
-}: Pick<SegmentContentProps, 'friends' | 'onOpenProfile'>): ReactElement {
-  if (friends.length === 0) return <Empty message="You have no friends yet." />;
+  searching,
+}: Pick<SegmentContentProps, 'friends' | 'onOpenProfile' | 'searching'>): ReactElement {
+  if (friends.length === 0) return <Empty message={searching ? 'No friends match.' : 'You have no friends yet.'} />;
   return (
     <View>
       {friends.map(
@@ -672,16 +783,44 @@ function ChatSegment({
   isFetchingNextPage,
   onOpenSummary,
   onLoadMore,
+  variant,
+  eventCards,
+  searching,
 }: Pick<
   SegmentContentProps,
-  'summaries' | 'hasNextPage' | 'isFetchingNextPage' | 'onOpenSummary' | 'onLoadMore'
+  | 'summaries'
+  | 'hasNextPage'
+  | 'isFetchingNextPage'
+  | 'onOpenSummary'
+  | 'onLoadMore'
+  | 'variant'
+  | 'eventCards'
+  | 'searching'
 >): ReactElement {
-  if (summaries.length === 0) return <Empty message="No chats yet." />;
+  if (summaries.length === 0) return <Empty message={searching ? 'No chats match.' : 'No chats yet.'} />;
+  const eventsByChat = new Map<string, CardEvent | null>(
+    eventCards.map((card: EventChatCardData): [string, CardEvent | null] => [card.summary.conversationId, card.ganap]),
+  );
+  const rows: ChatConversationSummary[] =
+    variant === 'C'
+      ? summaries.filter((summary: ChatConversationSummary): boolean => summary.type === 'DIRECT')
+      : summaries;
   return (
     <View>
-      {summaries.map(
+      {variant === 'C' ? <EventChatGrid cards={eventCards} onOpen={onOpenSummary} /> : null}
+      {variant === 'C' && rows.length > 0 ? (
+        <Text accessibilityRole="header" className="px-xs pb-xs font-allo-semibold text-label-md text-muted-foreground">
+          Messages
+        </Text>
+      ) : null}
+      {rows.map(
         (summary: ChatConversationSummary): ReactElement => (
-          <ChatSummaryRow key={summary.conversationId} summary={summary} onOpen={(): void => onOpenSummary(summary)} />
+          <ChatSummaryRow
+            key={summary.conversationId}
+            summary={summary}
+            event={eventsByChat.get(summary.conversationId) ?? null}
+            onOpen={(): void => onOpenSummary(summary)}
+          />
         ),
       )}
       {hasNextPage && (
@@ -759,96 +898,164 @@ export function FriendsHubView({
   onRefresh,
   onRetry,
   onLoadMore,
+  variant,
+  demo,
 }: FriendsHubViewProps): ReactElement {
   const { contentClearance } = useTabBarInsets();
-  const { scrolled, onScroll } = useScrollEdge();
   const theme = useResolvedTheme();
+  const muted: string = Colors[theme]['muted-foreground'];
+  const [search, setSearch] = useState<string>('');
+  const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+  const needle: string = search.trim().toLowerCase();
+  const { scrolled, onScroll } = useScrollEdge(needle);
+  const matches = (...names: string[]): boolean =>
+    needle === '' || names.some((name: string): boolean => name.toLowerCase().includes(needle));
+  const demoData = useChatsDemo(demo);
+  const shownSummaries: ChatConversationSummary[] = [...demoData.summaries, ...summaries].filter(
+    (summary: ChatConversationSummary): boolean =>
+      summary.type === 'EVENT' ? matches(summary.title) : matches(summary.friend.displayName, summary.friend.username),
+  );
+  const shownFriends: FriendUserSummary[] = friends.filter((friend: FriendUserSummary): boolean =>
+    matches(friend.displayName, friend.username),
+  );
+  const shownPresence: FriendUserSummary[] = [...demoData.presence, ...presence].filter(
+    (friend: FriendUserSummary): boolean => matches(friend.displayName, friend.username),
+  );
+  const eventCards: EventChatCardData[] = useEventChatCards(shownSummaries, demoData.events);
   return (
     <View className="flex-1 bg-background">
       <ScreenHeader
-        title="Friends"
-        large
+        title="Chats"
+        centered
         scrolled={scrolled}
         right={
-          <IconButton accessibilityLabel="Open Friends privacy settings" onPress={onOpenSettings}>
-            <Settings size={20} color={Colors[theme]['muted-foreground']} />
-          </IconButton>
+          <>
+            <IconButton accessibilityLabel="Add friend" onPress={onOpenAddFriend}>
+              <UserPlus size={20} color={muted} />
+            </IconButton>
+            <IconButton accessibilityLabel="More options" onPress={(): void => setIsMenuOpen(true)}>
+              <Ellipsis size={20} color={muted} />
+            </IconButton>
+          </>
         }
-      />
+      >
+        <View className="px-md pb-sm">
+          <Glass variant="strong" rim="sm" className="h-touch flex-row items-center pl-md pr-xs">
+            <Search size={18} color={muted} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search event chats or friends"
+              placeholderTextColor={muted}
+              accessibilityLabel="Search event chats or friends"
+              returnKeyType="search"
+              className="ml-sm flex-1 self-stretch text-input-md text-foreground"
+            />
+            {search.length > 0 ? (
+              <IconButton
+                size="sm"
+                variant="ghost"
+                accessibilityLabel="Clear search"
+                onPress={(): void => setSearch('')}
+              >
+                <X size={18} color={muted} />
+              </IconButton>
+            ) : null}
+          </Glass>
+        </View>
+      </ScreenHeader>
       <ScrollView
-        className="flex-1 px-md"
+        className="flex-1"
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={(): void => void onRefresh()} />}
-        contentContainerStyle={{ paddingTop: Spacing.sm, paddingBottom: contentClearance }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={(): void => void onRefresh()}
+            colors={[Colors[theme]['primary-text']]}
+            tintColor={Colors[theme]['primary-text']}
+            progressBackgroundColor={Colors[theme].card}
+          />
+        }
+        contentContainerStyle={{ paddingTop: Spacing.xs, paddingBottom: contentClearance + (__DEV__ ? 56 : 0) }}
       >
-        <View className="mb-lg flex-row gap-sm">
-          <Button size="sm" variant="outline" onPress={onOpenAddFriend} leftIcon={<UserPlus />}>
-            Add friend
-          </Button>
-          <Button size="sm" variant="secondary" onPress={onOpenCode} leftIcon={<Users />}>
-            My code
-          </Button>
+        <ActiveFriends friends={shownPresence} onOpenProfile={onOpenProfile} />
+        {variant === 'A' ? <EventChatCarousel cards={eventCards} onOpen={onOpenSummary} /> : null}
+        {variant === 'B' ? <EventChatFeatured cards={eventCards} onOpen={onOpenSummary} /> : null}
+        <View className="px-md">
+          <View accessibilityLabel="Chats section" className="mb-md flex-row gap-xs">
+            {HUB_SECTIONS.map(
+              ({ value, label }): ReactElement => (
+                <Chip
+                  key={value}
+                  label={label}
+                  selected={segment === value}
+                  onPress={(): void => onSegmentChange(value)}
+                />
+              ),
+            )}
+          </View>
+          <SegmentContent
+            segment={segment}
+            requestDirection={requestDirection}
+            summaries={shownSummaries}
+            friends={shownFriends}
+            requests={requests}
+            isLoading={isLoading}
+            error={error}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            onOpenSummary={onOpenSummary}
+            onOpenProfile={onOpenProfile}
+            onRequestDirectionChange={onRequestDirectionChange}
+            onAcceptRequest={onAcceptRequest}
+            onRejectRequest={onRejectRequest}
+            onRevokeRequest={onRevokeRequest}
+            onRetry={onRetry}
+            onLoadMore={onLoadMore}
+            requestMutationPending={isRequestActionPending}
+            variant={variant}
+            eventCards={eventCards}
+            searching={needle !== ''}
+          />
+          {requestNotice && !isAddFriendOpen && (
+            <Text accessibilityLiveRegion="polite" className="mt-md text-body-md text-primary-text">
+              {requestNotice}
+            </Text>
+          )}
+          <CodeModal
+            visible={isCodeOpen}
+            query={codeQuery}
+            isRegenerating={isRegeneratingCode}
+            onClose={onCloseCode}
+            onRegenerate={onRegenerateCode}
+            onShare={onShareCode}
+          />
+          <AddFriendModal
+            visible={isAddFriendOpen}
+            initialCode={initialFriendCode}
+            lookupMutation={lookupMutation}
+            createRequestMutation={createRequestMutation}
+            outgoingRequests={outgoingRequests}
+            isLoadingOutgoingRequests={isLoadingOutgoingRequests}
+            requestNotice={requestNotice}
+            onClose={onCloseAddFriend}
+            onLookup={onLookup}
+            onSendRequest={onSendRequest}
+            onOpenProfile={onOpenProfile}
+          />
         </View>
-        <ActiveFriends friends={presence} onOpenProfile={onOpenProfile} />
-        <SegmentControl
-          label="Friends hub section"
-          value={segment}
-          options={[
-            { value: 'chats', label: 'Chats' },
-            { value: 'friends', label: 'Friends' },
-            { value: 'requests', label: 'Requests' },
-          ]}
-          onChange={(value: FriendsHubViewSegment): void => onSegmentChange(value)}
-        />
-        <SegmentContent
-          segment={segment}
-          requestDirection={requestDirection}
-          summaries={summaries}
-          friends={friends}
-          requests={requests}
-          isLoading={isLoading}
-          error={error}
-          hasNextPage={hasNextPage}
-          isFetchingNextPage={isFetchingNextPage}
-          onOpenSummary={onOpenSummary}
-          onOpenProfile={onOpenProfile}
-          onRequestDirectionChange={onRequestDirectionChange}
-          onAcceptRequest={onAcceptRequest}
-          onRejectRequest={onRejectRequest}
-          onRevokeRequest={onRevokeRequest}
-          onRetry={onRetry}
-          onLoadMore={onLoadMore}
-          requestMutationPending={isRequestActionPending}
-        />
-        {requestNotice && !isAddFriendOpen && (
-          <Text accessibilityLiveRegion="polite" className="mt-md text-body-md text-primary-text">
-            {requestNotice}
-          </Text>
-        )}
-        <CodeModal
-          visible={isCodeOpen}
-          query={codeQuery}
-          isRegenerating={isRegeneratingCode}
-          onClose={onCloseCode}
-          onRegenerate={onRegenerateCode}
-          onShare={onShareCode}
-        />
-        <AddFriendModal
-          visible={isAddFriendOpen}
-          initialCode={initialFriendCode}
-          lookupMutation={lookupMutation}
-          createRequestMutation={createRequestMutation}
-          outgoingRequests={outgoingRequests}
-          isLoadingOutgoingRequests={isLoadingOutgoingRequests}
-          requestNotice={requestNotice}
-          onClose={onCloseAddFriend}
-          onLookup={onLookup}
-          onSendRequest={onSendRequest}
-          onOpenProfile={onOpenProfile}
-        />
       </ScrollView>
+      <HeaderMenu
+        visible={isMenuOpen}
+        onClose={(): void => setIsMenuOpen(false)}
+        onOpenCode={onOpenCode}
+        onOpenSettings={onOpenSettings}
+      />
+      <PrototypeSwitcher variants={CHATS_VARIANTS} current={variant} demo={demo} />
     </View>
   );
 }

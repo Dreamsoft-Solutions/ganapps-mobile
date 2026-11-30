@@ -2,8 +2,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
 import { Alert, Share } from 'react-native';
+import { toChatsVariant } from '@/components/friends/ChatsPrototype';
 import { FriendsHubView } from '@/components/friends/FriendsHubView';
 import { Routes } from '@/constants/routes';
+import { showToast } from '@/store/toast.store';
 import { type FriendsHubSegment, useFriends } from '@/hooks/useFriends';
 import type { ChatConversationSummary } from '@/types/chat.types';
 import type { FriendRequestDirection } from '@/types/friends.types';
@@ -26,7 +28,15 @@ import { buildFriendShareUrl } from '@/utils/share-links';
  */
 export default function ChatScreen(): ReactElement {
   const router = useRouter();
-  const { friendCode: rawFriendCode } = useLocalSearchParams<{ friendCode?: string | string[] }>();
+  const {
+    friendCode: rawFriendCode,
+    variant,
+    demo,
+  } = useLocalSearchParams<{
+    friendCode?: string | string[];
+    variant?: string;
+    demo?: string;
+  }>();
   const friendCode: string | undefined =
     typeof rawFriendCode === 'string' && isValidFriendCode(rawFriendCode)
       ? normalizeFriendCode(rawFriendCode)
@@ -164,6 +174,8 @@ export default function ChatScreen(): ReactElement {
 
   return (
     <FriendsHubView
+      variant={toChatsVariant(variant)}
+      demo={__DEV__ && demo === '1'}
       segment={segment}
       requestDirection={requestDirection}
       summaries={friends.chatSummaries}
@@ -199,6 +211,10 @@ export default function ChatScreen(): ReactElement {
         setRequestNotice(null);
       }}
       onOpenSummary={(summary: ChatConversationSummary): void => {
+        if (summary.conversationId.startsWith('demo-')) {
+          showToast('info', 'Demo chat', 'Stand-in data for the prototype.');
+          return;
+        }
         if (summary.type === 'EVENT') {
           router.push(Routes.eventChat(summary.ganapId, 'friends'));
           return;
