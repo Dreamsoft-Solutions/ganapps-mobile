@@ -56,8 +56,8 @@ function contourPath(hill: Hill, ring: number): string {
 
 /**
  * The shared profile banner until users can set their own (hub #313): a Ganapps green field with
- * contour lines and a route that ends at a pin. Same for everyone, in both themes. It fills its
- * parent, which sets the size and the corner radius (`overflow: 'hidden'`).
+ * contour lines and a route that ends at a pin. Same for everyone, in both themes, and also the cover of a
+ * Ganap with no photo. It fills its parent, which sets the size and the corner radius (`overflow: 'hidden'`).
  *
  * @returns The decorative banner, hidden from screen readers.
  * @example

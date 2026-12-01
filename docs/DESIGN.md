@@ -749,8 +749,9 @@ bold title (`font-allo-bold`): `headline-lg` on tab roots (`large`: Friends, Pro
 `headline-md` on pushed screens. `centered` sets a `headline-md` title in the middle, between
 equal-width left and right slots, so it stays centred whatever they hold: Events uses it. Stacks hide their native headers. Loading and error
 states render the header too, so a screen is never left without a way back; registration and
-feedback turn off swipe-back, which makes this the only exit there. Event details and the Event
-Hub keep their own header because it floats over a photo, with the same back button.
+feedback turn off swipe-back, which makes this the only exit there. Screens with a cover under the status
+bar (Profile, Ganap detail) use `CoverHeader` instead: glass circles over the cover, then the Bar with the
+title once it scrolls away. The Event Hub keeps its own header for now.
 
 **The Bar.** At rest the header is transparent, so the screen's `Lobe` shows through. Once content
 scrolls under it, it fades in the Bar layer (`HeaderBar`: `Glass` `variant="strong"` `lift="none"`, a
@@ -762,7 +763,7 @@ header, such as the Events tab's search bar and chips, go in as `children`, so t
 and the fade falls below them. The header carries `z-10` so the fade draws over the list. Prefer
 this fade over the `bordered` hairline, which only the chat threads keep. The sign-in frame uses
 the same `HeaderBar` behind its back-button row. The title stays put; collapsing a large title into
-the bar on scroll is not built.
+the bar on scroll is not built (`CoverHeader` brings its title in only once the cover is gone).
 
 ### Events tab
 
@@ -819,7 +820,7 @@ requests stay one chip away. It is an Operate screen.
 ### Profile
 
 The Profile tab (`(profile)/profile.tsx`) and the profile other Users see (`(chat)/friend-profile/[user-id]`,
-opened from Friends and from a Friend Code lookup) share one cover (`ProfileCover`, `ProfileCoverHeader`).
+opened from Friends and from a Friend Code lookup) share one cover (`ProfileCover`, `CoverHeader`).
 
 - **Banner (`ProfileBanner`):** a Ganapps green field with contour lines and a dotted `brand-lime` route
   ending at a pin, the same for everyone and in both themes, until Users can set their own (hub #313). It
@@ -835,6 +836,26 @@ opened from Friends and from a Friend Code lookup) share one cover (`ProfileCove
   opening its list. Only your own profile has them; the server shares no counts for other Users.
 - **Below:** interests, then events as Events tab cards (`MyEventCard`): your latest joined events, or a
   friend's Going events (no organizer or images are shared, so these show a calendar).
+
+### Ganap detail
+
+Ganap detail (`(home)/[ganap-id].tsx`, `EventDetailView`) runs the event's photo full-bleed under the status
+bar, 288dp below it, with a scrim from `background` (dark) at 55% fading out over the top 112dp so the light
+status bar and the glass circles read over any photo. With no photo, or one that fails to load, it draws the
+Profile banner instead, which is dark in both themes.
+
+- **Header (`CoverHeader`):** Back, then Share, Like and Save as regular-glass circles. Once the photo
+  scrolls away the Bar comes in with the title. While the full-screen Share sheet is open the status bar
+  follows the theme. Report stays in the action bar.
+- **Title block:** the title in `headline-lg` Bold, then the status and the tags in one wrapping row. The
+  status is a tonal badge: `info` for Going, Attended and started events, `notice` for Requested, the
+  waitlist and an unfinished registration, `warning` for declined, removed and cancelled, `muted` for
+  anything else (Done). Tags are static chips on solid ground (`background`, `input` outline). Rating and
+  likes follow in `muted-foreground`.
+- **Details card:** one solid `Card` with Date, Time, Attendance and Friends going as rows (a 20dp
+  `primary-text` icon, a `label-md` label, the value), split by hairlines inset to the text.
+- **Below:** Hosted by as a solid row (avatar, name, then "Verified organizer" with the check or "Event
+  organizer", a chevron, the bio under it), then About and Location.
 
 ### Type roles
 
