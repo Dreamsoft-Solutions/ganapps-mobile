@@ -11,30 +11,160 @@ import {
   View,
 } from 'react-native';
 import { Avatar } from '@/components/common/Avatar';
+import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
 import { IconButton } from '@/components/common/IconButton';
 import { ListGroup, ListRow } from '@/components/common/ListGroup';
 import { Loading } from '@/components/common/Loading';
+import { SegmentControl, type SegmentControlOption } from '@/components/common/SegmentControl';
 import { Text } from '@/components/common/Text';
 import { CoverHeader } from '@/components/navigation/CoverHeader';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { isProfileCoverCollapsed, ProfileCoverBanner } from '@/components/profile/ProfileCover';
+import { MyEventCard } from '@/components/profile/MyEventCard';
+import {
+  isProfileCoverCollapsed,
+  ProfileCoverBanner,
+  type ProfileStat,
+  ProfileStatRow,
+} from '@/components/profile/ProfileCover';
 import { Routes } from '@/constants/routes';
 import { Colors } from '@/constants/theme';
-import { useBusinessDetailQuery } from '@/hooks/queries/useBusinessesQuery';
+import {
+  type UseBusinessGanapsQueryResult,
+  useBusinessDetailQuery,
+  useBusinessGanapsQuery,
+} from '@/hooks/queries/useBusinessesQuery';
+import { useEventTime } from '@/hooks/useEventTime';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import { useAuthStore } from '@/store/auth.store';
 import { showToast } from '@/store/toast.store';
+import type { BusinessGanap, BusinessGanapScope, BusinessGanapTotals } from '@/types/business.types';
 import { businessEmailUrl, businessWebsiteUrl } from '@/utils/business-profile';
+import { formatEventDistance } from '@/utils/event-sections';
 import { resolveImageUrl } from '@/utils/image-url';
 import { getQueryFailure } from '@/utils/query-failure';
+
+const SCOPE_OPTIONS = [
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'past', label: 'Past' },
+] as const satisfies ReadonlyArray<SegmentControlOption<BusinessGanapScope>>;
+
+/** Pluralises a count for a screen reader, such as `1 like` or `12 saves`. */
+function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * The Events, Likes and Saves stats for a Business, from its Ganap totals. `–` while they load or failed.
+ *
+ * @param totals - The Business's totals, or `undefined` before the first page.
+ * @returns The three stats for {@link ProfileStatRow}.
+ */
+function businessStats(totals: BusinessGanapTotals | undefined): ProfileStat[] {
+  const stat = (key: string, label: string, noun: string, count: number | undefined): ProfileStat => ({
+    key,
+    label,
+    value: count === undefined ? '–' : String(count),
+    accessibilityLabel: count === undefined ? `${label} loading` : countLabel(count, noun),
+  });
+  return [
+    stat('events', 'Events', 'event', totals?.ganapCount),
+    stat('likes', 'Likes', 'like', totals?.likesCount),
+    stat('saves', 'Saves', 'save', totals?.savesCount),
+  ];
+}
+
+/** The card's note: how far off the event is, then its likes when it has any. */
+function ganapNote(ganap: BusinessGanap, now: Date): string | null {
+  const parts: string[] = [
+    formatEventDistance(ganap, now),
+    ganap.likesCount > 0 ? countLabel(ganap.likesCount, 'like') : null,
+  ].filter((part: string | null): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/** Props for {@link BusinessGanapsSection}. */
+interface BusinessGanapsSectionProps {
+  scope: BusinessGanapScope;
+  onScopeChange: (scope: BusinessGanapScope) => void;
+  list: UseBusinessGanapsQueryResult;
+  onOpen: (ganapId: string) => void;
+}
+
+/**
+ * The Business's events on its page: Upcoming and Past segments over its Ganaps as Events cards, with
+ * loading, empty, error and Load more.
+ *
+ * @param props - The chosen scope, its list query, and the open handler.
+ * @returns The Events section.
+ */
+function BusinessGanapsSection({ scope, onScopeChange, list, onOpen }: BusinessGanapsSectionProps): ReactElement {
+  const now: Date = useEventTime();
+  const failure: Error | null = list.error;
+  let body: ReactElement;
+  if (list.isLoading && list.ganaps.length === 0) {
+    body = (
+      <View className="h-32">
+        <Loading message="Loading events" />
+      </View>
+    );
+  } else if (failure && list.ganaps.length === 0) {
+    body = (
+      <View className="h-48">
+        <ErrorView error={failure} onRetry={(): void => void list.refetch()} />
+      </View>
+    );
+  } else if (list.ganaps.length === 0) {
+    body = (
+      <Text className="px-md text-body-md text-muted-foreground">
+        {scope === 'upcoming' ? 'No upcoming events.' : 'No past events.'}
+      </Text>
+    );
+  } else {
+    body = (
+      <View>
+        {list.ganaps.map(
+          (ganap: BusinessGanap): ReactElement => (
+            <MyEventCard
+              key={ganap.id}
+              ganap={ganap}
+              note={ganapNote(ganap, now)}
+              showOrganizer={false}
+              onPress={(): void => onOpen(ganap.id)}
+            />
+          ),
+        )}
+        {list.hasNextPage ? (
+          <Button
+            variant="outline"
+            loading={list.isFetchingNextPage}
+            disabled={list.isFetchingNextPage}
+            onPress={(): void => void list.fetchNextPage()}
+          >
+            Load more events
+          </Button>
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <View className="gap-sm">
+      <Text className="px-md text-label-md text-muted-foreground" accessibilityRole="header">
+        Events
+      </Text>
+      <SegmentControl label="Events" value={scope} options={SCOPE_OPTIONS} onChange={onScopeChange} />
+      {body}
+    </View>
+  );
+}
 
 /**
  * The organization page, reached from an event's Hosted by card, in Ganapps Glass: the Business cover (or the
  * shared banner when it has none) runs under the status bar with Back on glass, the logo sits over its edge
- * as on the Profile cover, then the name and verified check, About, and the contact rows. Loading and error
- * states use the plain header.
+ * as on the Profile cover, then the name and verified check, its Events, Likes and Saves, About, its Upcoming and
+ * Past events as Events cards, and the contact rows. Loading and error states use the plain header.
  *
  * @returns Organization profile with independent loading, retry, pull to refresh and back navigation
  */
@@ -47,6 +177,9 @@ export default function BusinessProfileScreen(): ReactElement {
   const theme = useResolvedTheme();
   const { contentClearance } = useTabBarInsets();
   const [collapsed, setCollapsed] = useState<boolean>(false);
+  const [scope, setScope] = useState<BusinessGanapScope>('upcoming');
+  const upcoming: UseBusinessGanapsQueryResult = useBusinessGanapsQuery(businessId, 'upcoming');
+  const past: UseBusinessGanapsQueryResult = useBusinessGanapsQuery(businessId, 'past');
   const refetch = query.refetch;
   useFocusEffect(
     useCallback((): void => {
@@ -128,7 +261,10 @@ export default function BusinessProfileScreen(): ReactElement {
           <RefreshControl
             refreshing={query.isRefetching}
             onRefresh={(): void => {
-              if (token) void refetch();
+              if (!token) return;
+              void refetch();
+              void upcoming.refetch();
+              void past.refetch();
             }}
             colors={[Colors[theme]['primary-text']]}
             tintColor={Colors[theme]['primary-text']}
@@ -155,6 +291,7 @@ export default function BusinessProfileScreen(): ReactElement {
             </Text>
             {verified && <BadgeCheck size={22} className="text-primary-text" />}
           </View>
+          <ProfileStatRow stats={businessStats(upcoming.totals ?? past.totals)} />
         </View>
 
         <View className="w-full max-w-3xl gap-lg self-center px-md pt-lg">
@@ -168,6 +305,13 @@ export default function BusinessProfileScreen(): ReactElement {
               </Text>
             </View>
           </View>
+
+          <BusinessGanapsSection
+            scope={scope}
+            onScopeChange={setScope}
+            list={scope === 'upcoming' ? upcoming : past}
+            onOpen={(ganapId: string): void => router.push(Routes.ganapDetail(ganapId))}
+          />
 
           {address || website || email ? (
             <ListGroup header="Contact">
