@@ -65,7 +65,8 @@ export interface ProfileStat {
   /** Already formatted, such as `7`, `30+` or `–` while loading. */
   value: string;
   accessibilityLabel: string;
-  onPress: () => void;
+  /** Where the stat leads, such as the Joined list. Without it the stat is plain text. */
+  onPress?: () => void;
 }
 
 /** Props for {@link ProfileCover}. */
@@ -109,6 +110,23 @@ export function formatProfileSince(createdAt: string): string | null {
 }
 
 function StatCell({ stat }: { stat: ProfileStat }): ReactElement {
+  const figure: ReactElement = (
+    <View className="items-center">
+      <Text className="font-allo-bold text-foreground" style={STAT_NUMBER_STYLE}>
+        {stat.value}
+      </Text>
+      <Text className="text-label-sm text-muted-foreground" numberOfLines={1}>
+        {stat.label}
+      </Text>
+    </View>
+  );
+  if (!stat.onPress) {
+    return (
+      <View accessible accessibilityLabel={stat.accessibilityLabel} className="min-h-touch flex-1 justify-center py-xs">
+        {figure}
+      </View>
+    );
+  }
   return (
     <PressableScale
       accessibilityRole="button"
@@ -117,15 +135,33 @@ function StatCell({ stat }: { stat: ProfileStat }): ReactElement {
       scaleTo={0.96}
       className="min-h-touch flex-1 justify-center py-xs"
     >
-      <View className="items-center">
-        <Text className="font-allo-bold text-foreground" style={STAT_NUMBER_STYLE}>
-          {stat.value}
-        </Text>
-        <Text className="text-label-sm text-muted-foreground" numberOfLines={1}>
-          {stat.label}
-        </Text>
-      </View>
+      {figure}
     </PressableScale>
+  );
+}
+
+/**
+ * The row of stats under a cover's name, split by hairlines: Joined, Friends and Saved on a profile, Events,
+ * Likes and Saves on an organization page.
+ *
+ * @param props - The stats, already formatted.
+ * @returns The stat row, or nothing when there are no stats.
+ * @example
+ * <ProfileStatRow stats={[{ key: 'likes', label: 'Likes', value: '12', accessibilityLabel: '12 likes' }]} />
+ */
+export function ProfileStatRow({ stats }: { stats: readonly ProfileStat[] }): ReactElement | null {
+  if (stats.length === 0) return null;
+  return (
+    <View className="mt-md flex-row items-stretch self-stretch">
+      {stats.map(
+        (stat: ProfileStat, index: number): ReactElement => (
+          <View key={stat.key} className="flex-1 flex-row">
+            {index > 0 && <View className="my-sm w-px bg-border" />}
+            <StatCell stat={stat} />
+          </View>
+        ),
+      )}
+    </View>
   );
 }
 
@@ -183,18 +219,7 @@ export function ProfileCover({
             <Text className="text-body-md text-primary-text">Add a short bio</Text>
           </Pressable>
         ) : null}
-        {stats.length > 0 && (
-          <View className="mt-md flex-row items-stretch self-stretch">
-            {stats.map(
-              (stat: ProfileStat, index: number): ReactElement => (
-                <View key={stat.key} className="flex-1 flex-row">
-                  {index > 0 && <View className="my-sm w-px bg-border" />}
-                  <StatCell stat={stat} />
-                </View>
-              ),
-            )}
-          </View>
-        )}
+        <ProfileStatRow stats={stats} />
       </View>
     </View>
   );

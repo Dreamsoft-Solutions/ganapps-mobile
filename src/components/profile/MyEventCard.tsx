@@ -11,6 +11,7 @@ import { Text } from '@/components/common/Text';
 import { Routes } from '@/constants/routes';
 import { BorderRadius, Colors, Spacing } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import type { BusinessGanap } from '@/types/business.types';
 import type { RegistrationStatus } from '@/types/ganap.types';
 import type { JoinedGanap, SavedGanap } from '@/types/profile.types';
 import { formatFeedEventTimeRange } from '@/utils/formatting';
@@ -39,29 +40,33 @@ export type FriendGoingEvent = Pick<SavedGanap, 'id' | 'title' | 'startDate' | '
 /** Props for {@link MyEventCard}. */
 export interface MyEventCardProps {
   /**
-   * A joined event (shows its registration and feedback form), a saved one (shows the save toggle), or a
-   * friend's Going event (no organizer line, calendar thumbnail).
+   * A joined event (shows its registration and feedback form), a saved one (shows the save toggle), a Business's
+   * event on its organization page, or a friend's Going event (no organizer line, calendar thumbnail).
    */
-  ganap: JoinedGanap | SavedGanap | FriendGoingEvent;
+  ganap: JoinedGanap | SavedGanap | BusinessGanap | FriendGoingEvent;
   /** A muted note after the status, such as `In 3 days` or `Saved today`; `null` for none. */
   note: string | null;
   /** Opens the event. */
   onPress: () => void;
   /** Removes a saved event. Draws the filled bookmark at the top right. */
   onUnsave?: () => void;
+  /** Draws the organizer line and its "View organizer" action. Off on the organizer's own page. Defaults to `true`. */
+  showOrganizer?: boolean;
 }
 
 /**
  * Narrows a My events row to a joined one.
  */
-function isJoined(ganap: JoinedGanap | SavedGanap | FriendGoingEvent): ganap is JoinedGanap {
+function isJoined(ganap: JoinedGanap | SavedGanap | BusinessGanap | FriendGoingEvent): ganap is JoinedGanap {
   return 'registrationStatus' in ganap;
 }
 
 /**
  * Narrows to an event that carries its organizer and images.
  */
-function isListed(ganap: JoinedGanap | SavedGanap | FriendGoingEvent): ganap is JoinedGanap | SavedGanap {
+function isListed(
+  ganap: JoinedGanap | SavedGanap | BusinessGanap | FriendGoingEvent,
+): ganap is JoinedGanap | SavedGanap | BusinessGanap {
   return 'businessId' in ganap;
 }
 
@@ -82,11 +87,12 @@ function isListed(ganap: JoinedGanap | SavedGanap | FriendGoingEvent): ganap is 
  * @example
  * <MyEventCard ganap={item} note={formatEventDistance(item)} onPress={(): void => open(item.id)} />
  */
-export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps): ReactElement {
+export function MyEventCard({ ganap, note, onPress, onUnsave, showOrganizer = true }: MyEventCardProps): ReactElement {
   const theme = useResolvedTheme();
   const router = useRouter();
   const liveGlass: boolean = useLiveGlassEnabled();
-  const listed: JoinedGanap | SavedGanap | null = isListed(ganap) ? ganap : null;
+  const listed: JoinedGanap | SavedGanap | BusinessGanap | null = isListed(ganap) ? ganap : null;
+  const organizer: string | null = listed && showOrganizer ? listed.businessName : null;
   const pinUrl: string | null = resolveImageUrl(listed?.mapPinImage);
   const logo: string | null = listed ? resolveEventLogo(listed) : null;
   const banner: string | null = listed
@@ -99,7 +105,7 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
   const joined: JoinedGanap | null = isJoined(ganap) ? ganap : null;
   const status: string | null = joined ? REGISTRATION_LABELS[joined.registrationStatus] : null;
   const time: string = formatFeedEventTimeRange(ganap.startDate, ganap.endDate);
-  const viewBusinessLabel: string | null = listed ? `View ${listed.businessName} organization profile` : null;
+  const viewBusinessLabel: string | null = organizer ? `View ${organizer} organization profile` : null;
   const muted: string = Colors[theme]['on-glass-muted'];
   const saveColor: string = Colors[theme].save;
   const feedback: 'open' | 'sent' | null =
@@ -124,7 +130,7 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
           onPressIn={(): void => setPressed(true)}
           onPressOut={(): void => setPressed(false)}
           accessibilityRole="button"
-          accessibilityLabel={[ganap.title, time, listed?.businessName, status, noteLine].filter(Boolean).join(', ')}
+          accessibilityLabel={[ganap.title, time, organizer, status, noteLine].filter(Boolean).join(', ')}
           accessibilityActions={viewBusinessLabel ? [{ name: 'viewBusiness', label: viewBusinessLabel }] : undefined}
           onAccessibilityAction={(event: AccessibilityActionEvent): void => {
             if (event.nativeEvent.actionName === 'viewBusiness') openBusiness();
@@ -152,9 +158,9 @@ export function MyEventCard({ ganap, note, onPress, onUnsave }: MyEventCardProps
                 {time}
               </Text>
             </View>
-            {listed ? (
+            {organizer ? (
               <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
-                {listed.businessName}
+                {organizer}
               </Text>
             ) : null}
             {status || noteLine ? (
