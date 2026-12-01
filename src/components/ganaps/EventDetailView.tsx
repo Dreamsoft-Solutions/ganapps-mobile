@@ -73,14 +73,8 @@ interface EventDetailViewProps {
   onReport: () => void;
 }
 
-/**
- * Scroll clearance for the absolutely positioned action bar: status label, one
- * large button, and the Report Event link.
- */
-const SINGLE_ACTION_CLEARANCE = 152;
-
-/** Extra clearance for the secondary large button and its top margin. */
-const SECONDARY_ACTION_CLEARANCE = 72;
+/** Scroll clearance before the floating action bar has measured itself: status, one button, Report event. */
+const INITIAL_ACTION_BAR_HEIGHT = 200;
 
 /** The photo's height below the status bar, in dp. */
 const HERO_HEIGHT: number = 288;
@@ -277,6 +271,7 @@ export function EventDetailView({
   const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
   const [collapsed, setCollapsed] = useState<boolean>(false);
+  const [actionBarHeight, setActionBarHeight] = useState<number>(INITIAL_ACTION_BAR_HEIGHT);
   const isLiked: boolean = Boolean(ganap.isLiked);
   const isSaved: boolean = Boolean(ganap.isSaved);
   const likeColor: string = isLiked ? Colors[theme].like : Colors[theme].foreground;
@@ -285,7 +280,6 @@ export function EventDetailView({
   const organizerBio: string | null = business?.bio?.trim() || null;
   const hasRating: boolean =
     (ganap.ratingCount ?? 0) > 0 && ganap.averageRating !== null && ganap.averageRating !== undefined;
-  const actionBarClearance: number = SINGLE_ACTION_CLEARANCE + (actionModel.secondary ? SECONDARY_ACTION_CLEARANCE : 0);
   const markdownStyle: MarkdownStyleMap = {
     body: {
       color: Colors[theme].foreground,
@@ -364,7 +358,7 @@ export function EventDetailView({
       <ScrollView
         testID="event-detail-scroll"
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: actionBarClearance + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: actionBarHeight + Spacing.md }}
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>): void =>
           setCollapsed(isCoverCollapsed(event, HERO_HEIGHT))
         }
@@ -458,6 +452,7 @@ export function EventDetailView({
         onPrimaryAction={onPrimaryAction}
         onSecondaryAction={onSecondaryAction}
         onReport={onReport}
+        onHeight={setActionBarHeight}
       />
     </View>
   );
