@@ -1,5 +1,6 @@
+import { Image } from 'expo-image';
 import { BadgeCheck } from 'lucide-react-native';
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/common/Avatar';
@@ -11,16 +12,40 @@ import { ProfileBanner } from '@/components/profile/ProfileBanner';
 /** The banner's height below the status bar, in dp. */
 const BANNER_HEIGHT: number = 176;
 
+/** Props for {@link ProfileCoverBanner}. */
+export interface ProfileCoverBannerProps {
+  /** A photo to fill the banner, such as a Business cover. The shared banner shows when it is missing or fails. */
+  imageUri?: string | null;
+  /** Screen-reader name for the photo. */
+  imageLabel?: string;
+}
+
 /**
- * The cover's banner, running under the status bar. Shared by {@link ProfileCover} and Edit profile's preview.
+ * The cover's banner, running under the status bar: a photo when one is given and loads, otherwise the shared
+ * `ProfileBanner`. Shared by {@link ProfileCover}, Edit profile's preview and the organization page.
  *
+ * @param props - The optional photo and its label.
  * @returns The banner, clipped to the cover height.
+ * @example
+ * <ProfileCoverBanner imageUri={business.coverImage} imageLabel={`${business.name} cover`} />
  */
-export function ProfileCoverBanner(): ReactElement {
+export function ProfileCoverBanner({ imageUri, imageLabel }: ProfileCoverBannerProps = {}): ReactElement {
   const insets = useSafeAreaInsets();
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const showImage: boolean = Boolean(imageUri) && failedUri !== imageUri;
   return (
     <View className="overflow-hidden" style={{ height: BANNER_HEIGHT + insets.top }}>
-      <ProfileBanner />
+      {showImage && imageUri ? (
+        <Image
+          source={{ uri: imageUri }}
+          style={{ width: '100%', height: '100%' }}
+          contentFit="cover"
+          accessibilityLabel={imageLabel}
+          onError={(): void => setFailedUri(imageUri)}
+        />
+      ) : (
+        <ProfileBanner />
+      )}
     </View>
   );
 }
