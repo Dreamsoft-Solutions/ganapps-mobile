@@ -11,6 +11,20 @@ import { ProfileBanner } from '@/components/profile/ProfileBanner';
 /** The banner's height below the status bar, in dp. */
 const BANNER_HEIGHT: number = 176;
 
+/**
+ * The cover's banner, running under the status bar. Shared by {@link ProfileCover} and Edit profile's preview.
+ *
+ * @returns The banner, clipped to the cover height.
+ */
+export function ProfileCoverBanner(): ReactElement {
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="overflow-hidden" style={{ height: BANNER_HEIGHT + insets.top }}>
+      <ProfileBanner />
+    </View>
+  );
+}
+
 /** Profile stat numbers: 28/34 Allo Bold with tabular figures (DESIGN.md, Type roles). */
 const STAT_NUMBER_STYLE = {
   fontSize: 28,
@@ -110,14 +124,11 @@ export function ProfileCover({
   onAddBio,
   stats = [],
 }: ProfileCoverProps): ReactElement {
-  const insets = useSafeAreaInsets();
   const trimmedBio: string = bio?.trim() ?? '';
 
   return (
     <View>
-      <View className="overflow-hidden" style={{ height: BANNER_HEIGHT + insets.top }}>
-        <ProfileBanner />
-      </View>
+      <ProfileCoverBanner />
 
       <View className="-mt-14 items-center px-md">
         <View className="rounded-full bg-background p-1">
