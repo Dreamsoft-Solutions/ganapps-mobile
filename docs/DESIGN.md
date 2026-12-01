@@ -750,8 +750,8 @@ bold title (`font-allo-bold`): `headline-lg` on tab roots (`large`: Friends, Pro
 equal-width left and right slots, so it stays centred whatever they hold: Events uses it. Stacks hide their native headers. Loading and error
 states render the header too, so a screen is never left without a way back; registration and
 feedback turn off swipe-back, which makes this the only exit there. Screens with a cover under the status
-bar (Profile, Ganap detail) use `CoverHeader` instead: glass circles over the cover, then the Bar with the
-title once it scrolls away. The Event Hub keeps its own header for now.
+bar (Profile, Ganap detail, Event Hub) use `CoverHeader` instead: glass circles over the cover, then the Bar
+with the title once it scrolls away.
 
 **The Bar.** At rest the header is transparent, so the screen's `Lobe` shows through. Once content
 scrolls under it, it fades in the Bar layer (`HeaderBar`: `Glass` `variant="strong"` `lift="none"`, a
@@ -856,6 +856,25 @@ Profile banner instead, which is dark in both themes.
   `primary-text` icon, a `label-md` label, the value), split by hairlines inset to the text.
 - **Below:** Hosted by as a solid row (avatar, name, then "Verified organizer" with the check or "Event
   organizer", a chevron, the bio under it), then About and Location.
+
+The cover, the status badge, the tag chips and the details rows live in `components/ganaps/EventParts.tsx`,
+shared with the Event Hub.
+
+### Event Hub
+
+The Event Hub (`(home)/event-hub/[ganap-id].tsx`, `EventHubView`) wears the same cover as Ganap detail at
+176dp, since announcements lead here, and the same solid ground below it.
+
+- **Header (`CoverHeader`):** Back, then Share and Event Chat as regular-glass circles. Once the photo
+  scrolls away the Bar comes in titled "Event Hub".
+- **Summary:** the title, then the lifecycle badge (Done, Cancelled), the `info` Public badge and the tags in
+  one wrapping row. One details card holds Date, Time, Location (opens the map app), Attendance and Friends
+  going, with Retry when friends activity fails.
+- **Announcements:** a `headline-sm` heading with the count in a `muted` badge, then the announcement cards.
+  Each card's organizer name gets the full width, with "Event organizer" and the time under it.
+- **Attendance and feedback:** solid cards at the end of the list. An action (Scan attendance QR, Rate this
+  event) has a chevron; a waiting or closed scan keeps full-contrast text with its explanation under it.
+- **Not joined, loading and errors:** the standard `ScreenHeader` titled "Event Hub" over the message.
 
 ### Type roles
 

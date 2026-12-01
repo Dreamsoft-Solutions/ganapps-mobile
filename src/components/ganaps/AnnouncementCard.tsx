@@ -1,6 +1,6 @@
 import { BellRing, Megaphone, RefreshCw } from 'lucide-react-native';
 import type { ComponentType, ReactElement } from 'react';
-import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { MessageReactionBar } from '@/components/chat/MessageReactionBar';
 import { Avatar } from '@/components/common/Avatar';
 import { Card } from '@/components/common/Card';
@@ -82,8 +82,8 @@ const announcementTypeConfig: Record<AnnouncementType, AnnouncementTypeConfig> =
  *
  * The author is the hosting organization, not the member account that posted:
  * attendees follow organizations, and a member's username can be an email
- * address. The heading stays on one line so long names truncate. At large text
- * sizes the timestamp moves under the author, so it cannot squeeze the name out.
+ * address. The heading stays on one line so long names truncate, and the timestamp sits under it,
+ * beside "Event organizer", so it never squeezes the name.
  *
  * @param props - The announcement, its organization's name and logo, and reaction state.
  * @returns An announcement card.
@@ -100,8 +100,6 @@ export function AnnouncementCard({
   const TypeIcon: ComponentType<AnnouncementIconProps> = config.Icon;
   const title: string | null = announcement.title?.trim() || null;
   const theme = useResolvedTheme();
-  const { fontScale } = useWindowDimensions();
-  const stackHeader: boolean = fontScale >= 1.3;
 
   const author: ReactElement = (
     <>
@@ -110,31 +108,28 @@ export function AnnouncementCard({
         <Text numberOfLines={1} className="font-allo-semibold text-headline-sm">
           {organizationName}
         </Text>
-        <Text className="mt-1 font-allo-medium text-label-sm text-muted-foreground">Event organizer</Text>
+        <Text className="mt-1 font-allo-medium text-label-sm text-muted-foreground">
+          Event organizer · {formatDateTime(announcement.createdAt)}
+        </Text>
       </View>
     </>
   );
 
   return (
     <Card className="mb-sm">
-      <View className={stackHeader ? 'gap-xs' : 'flex-row items-start justify-between gap-sm'}>
-        {onOrganizationPress ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`View ${organizationName} organization profile`}
-            hitSlop={8}
-            onPress={onOrganizationPress}
-            className={`min-w-0 flex-row items-center self-start active:opacity-70 ${stackHeader ? '' : 'flex-1'}`}
-          >
-            {author}
-          </Pressable>
-        ) : (
-          <View className={`min-w-0 flex-row items-center ${stackHeader ? '' : 'flex-1'}`}>{author}</View>
-        )}
-        <Text className="font-allo-medium text-label-sm text-muted-foreground">
-          {formatDateTime(announcement.createdAt)}
-        </Text>
-      </View>
+      {onOrganizationPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`View ${organizationName} organization profile`}
+          hitSlop={8}
+          onPress={onOrganizationPress}
+          className="min-w-0 flex-row items-center active:opacity-70"
+        >
+          {author}
+        </Pressable>
+      ) : (
+        <View className="min-w-0 flex-row items-center">{author}</View>
+      )}
 
       <View className={`mt-sm flex-row items-center self-start rounded-full px-sm py-xs ${config.chipClassName}`}>
         <View className="mr-xs">
