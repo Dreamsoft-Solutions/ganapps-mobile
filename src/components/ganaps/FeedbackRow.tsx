@@ -1,4 +1,4 @@
-import { CircleCheck, MessageSquare } from 'lucide-react-native';
+import { ChevronRight, CircleCheck, MessageSquare } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/common/Text';
@@ -37,11 +37,9 @@ export function FeedbackRow({ state, onPress }: FeedbackRowProps): ReactElement 
         accessible
         pointerEvents="none"
         accessibilityLabel="Rating submitted"
-        className="flex-row items-center rounded-lg border border-border bg-muted px-md py-sm"
+        className="min-h-touch flex-row items-center gap-md py-xs"
       >
-        <View className="mr-sm">
-          <CircleCheck size={16} color={Colors[theme]['primary-text']} />
-        </View>
+        <CircleCheck size={20} color={Colors[theme]['primary-text']} />
         <Text className="min-w-0 flex-1 text-body-md">Rating submitted</Text>
       </View>
     );
@@ -54,14 +52,17 @@ export function FeedbackRow({ state, onPress }: FeedbackRowProps): ReactElement 
       accessibilityLabel="Rate this event"
       accessibilityHint="Opens the post-event feedback flow"
       onPress={(): void => onPress()}
-      className="flex-row items-center rounded-lg border border-primary bg-background px-md py-sm"
+      className="active:opacity-70"
     >
-      <View className="mr-sm">
-        <MessageSquare size={16} color={Colors[theme]['primary-text']} />
-      </View>
-      <View className="min-w-0 flex-1">
-        <Text className="font-allo-semibold text-body-md text-primary-text">Rate this event</Text>
-        {state.formFirst ? <Text className="text-body-md text-muted-foreground">Feedback form first</Text> : null}
+      <View className="min-h-touch flex-row items-center gap-md py-xs">
+        <MessageSquare size={20} color={Colors[theme]['primary-text']} />
+        <View className="min-w-0 flex-1">
+          <Text className="font-allo-semibold text-body-md text-foreground">Rate this event</Text>
+          {state.formFirst ? (
+            <Text className="mt-1 text-label-md text-muted-foreground">Feedback form first</Text>
+          ) : null}
+        </View>
+        <ChevronRight size={20} color={Colors[theme]['muted-foreground']} />
       </View>
     </Pressable>
   );

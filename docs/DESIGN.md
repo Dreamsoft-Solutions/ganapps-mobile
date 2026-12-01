@@ -287,7 +287,7 @@ These style the Mapbox map (hub #277). They are not UI colors, so never use them
 foreground**, unlike `primary` and `destructive`, which are saturated fills with their own
 label ink (`primary-foreground` is deep green, `destructive-foreground` is white in light and
 near-black in dark). Use them for low-emphasis status metadata — the
-announcement type chips in Event Hub are the reference implementation.
+Ganap status badges (`StatusBadge` in `components/ganaps/EventParts.tsx`) are the reference implementation.
 
 Two rules keep them coherent:
 
@@ -750,8 +750,8 @@ bold title (`font-allo-bold`): `headline-lg` on tab roots (`large`: Friends, Pro
 equal-width left and right slots, so it stays centred whatever they hold: Events uses it. Stacks hide their native headers. Loading and error
 states render the header too, so a screen is never left without a way back; registration and
 feedback turn off swipe-back, which makes this the only exit there. Screens with a cover under the status
-bar (Profile, Ganap detail) use `CoverHeader` instead: glass circles over the cover, then the Bar with the
-title once it scrolls away. The Event Hub keeps its own header for now.
+bar (Profile, Ganap detail, Event Hub) use `CoverHeader` instead: glass circles over the cover, then the Bar
+with the title once it scrolls away.
 
 **The Bar.** At rest the header is transparent, so the screen's `Lobe` shows through. Once content
 scrolls under it, it fades in the Bar layer (`HeaderBar`: `Glass` `variant="strong"` `lift="none"`, a
@@ -856,6 +856,35 @@ Profile banner instead, which is dark in both themes.
   `primary-text` icon, a `label-md` label, the value), split by hairlines inset to the text.
 - **Below:** Hosted by as a solid row (avatar, name, then "Verified organizer" with the check or "Event
   organizer", a chevron, the bio under it), then About and Location.
+
+The cover, the status badge, the tag chips and the details rows live in `components/ganaps/EventParts.tsx`,
+shared with the Event Hub.
+
+### Event Hub
+
+The Event Hub (`(home)/event-hub/[ganap-id].tsx`, `EventHubView`) wears the same cover as Ganap detail at
+176dp and the same solid ground below it, in three blocks: Event info, Updates, then the attendee's tasks
+(owner's pick of the "Bulletin" prototype, hub #315; the variants are on `prototype/ds-311-event-hub-variants`).
+
+- **Header (`CoverHeader`):** Back, then Share and Event Chat as regular-glass circles. Once the photo
+  scrolls away the Bar comes in titled "Event Hub".
+- **Title block:** the title, then the lifecycle badge (Done, Cancelled), the `info` Public badge and the tags
+  in one wrapping row.
+- **Event info:** one card, closed by default: a row with the date, time and place on one line and a chevron.
+  Opened, it holds Date, Time, Location (opens the map app), Attendance and Friends going, with Retry when
+  friends activity fails.
+- **Updates (`AnnouncementFeed`):** a `headline-sm` heading with "from" and the organizer's name (a link to
+  its profile) on the right, then every update in one solid card split by hairlines: the type as a tonal
+  icon and word (`info` General, `warning` Reminder, `notice` Update) with the time, the title and the
+  message. It shows the newest five; "Show 5 earlier updates" adds five more and fetches the next server
+  page when the loaded ones run out.
+- **Reactions recede:** only the reactions people used show, as 32dp glyph-and-count pills (`muted`; yours
+  outlined in `primary-text`), followed by a quiet `SmilePlus` button that opens the five choices in a
+  `muted` tray (fades in over 150ms). Picking one closes the tray; tapping your pill removes it.
+- **Attendance and feedback:** one solid card after the updates, a row each, split by a hairline. An action
+  (Scan attendance QR, Rate this event) has a chevron; a waiting or closed scan keeps full-contrast text with
+  its explanation under it.
+- **Not joined, loading and errors:** the standard `ScreenHeader` titled "Event Hub" over the message.
 
 ### Type roles
 
