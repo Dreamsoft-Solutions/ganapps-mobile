@@ -39,6 +39,54 @@ interface InputProps {
   variant?: 'default' | 'code';
 }
 
+/** What a carved field is showing: focused, in error, or (a choice row) selected. */
+export interface CarvedFieldState {
+  focused?: boolean;
+  error?: boolean;
+  /** A chosen option: a 2dp `primary-text` ring on a `muted` fill instead of the focus ring. */
+  selected?: boolean;
+}
+
+/** The border class, fill class and recessed shadow of a carved field. */
+export interface CarvedFieldLook {
+  className: string;
+  style: { boxShadow: string };
+}
+
+/**
+ * The sign-in field look, for anything drawn like a field: recessed into `card` (`Shadows.well`) with an
+ * `input` border, plus a 1dp inset ring in `ring` while focused or `destructive` on an error. A selected choice
+ * row instead takes a 2dp `primary-text` ring and a `muted` fill, so selection never depends on color alone
+ * (its glyph changes too). `Input` uses it, and so do the organizer form's own fields and choice rows.
+ *
+ * @param theme - The resolved theme.
+ * @param state - Focus, error and selection.
+ * @returns Classes for the border and fill, and the shadow style.
+ * @example
+ * const look = carvedField(theme, { focused, error: Boolean(error) });
+ * <View className={`rounded-lg border px-md ${look.className}`} style={look.style} />
+ */
+export function carvedField(theme: 'light' | 'dark', state: CarvedFieldState = {}): CarvedFieldLook {
+  const { focused = false, error = false, selected = false } = state;
+  const well: string = Shadows[theme].well;
+  if (error) {
+    return {
+      className: `border-destructive ${selected ? 'bg-muted' : 'bg-card'}`,
+      style: { boxShadow: `${well}, inset 0 0 0 1px ${Colors[theme].destructive}` },
+    };
+  }
+  if (selected) {
+    return {
+      className: 'border-transparent bg-muted',
+      style: { boxShadow: `inset 0 0 0 2px ${Colors[theme]['primary-text']}` },
+    };
+  }
+  if (focused) {
+    return { className: 'border-ring bg-card', style: { boxShadow: `${well}, inset 0 0 0 1px ${Colors[theme].ring}` } };
+  }
+  return { className: 'border-input bg-card', style: { boxShadow: well } };
+}
+
 /**
  * Form input primitive integrated with react-hook-form.
  *
@@ -82,10 +130,7 @@ export function Input({
   const error = formState.errors[name]?.message as string | undefined;
   const [focused, setFocused] = useState<boolean>(false);
   const placeholderTextColor: string = Colors[theme]['muted-foreground'];
-  const ringColor: string = error ? Colors[theme].destructive : Colors[theme].ring;
-  const fieldShadow: string =
-    focused || error ? `${Shadows[theme].well}, inset 0 0 0 1px ${ringColor}` : Shadows[theme].well;
-  const borderClass: string = error ? 'border-destructive' : focused ? 'border-ring' : 'border-input';
+  const look: CarvedFieldLook = carvedField(theme, { focused, error: Boolean(error) });
   const isCode: boolean = variant === 'code';
   const heightClass: string = multiline ? 'py-3' : isCode ? 'min-h-16' : 'min-h-touch';
   const textClass: string = multiline
@@ -115,8 +160,8 @@ export function Input({
             </View>
           )}
           <View
-            className={`flex-row items-center rounded-lg border bg-card px-md ${heightClass} ${borderClass}`}
-            style={{ boxShadow: fieldShadow }}
+            className={`flex-row items-center rounded-lg border px-md ${heightClass} ${look.className}`}
+            style={look.style}
           >
             <TextInput
               ref={ref}

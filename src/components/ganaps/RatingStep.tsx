@@ -1,11 +1,13 @@
-import { ArrowLeft, Star } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { Star } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
-import { IconButton } from '@/components/common/IconButton';
 import { Text } from '@/components/common/Text';
+import { HeaderStepLabel } from '@/components/forms/DynamicForm';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { Colors, Spacing } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 
@@ -25,7 +27,9 @@ export interface RatingStepProps {
 const SCORES: readonly number[] = [1, 2, 3, 4, 5];
 
 /**
- * Collects the student's 1–5 star rating for an attended Ganap.
+ * Collects the student's 1–5 star rating for an attended Ganap, in Ganapps Glass: the header carries Back and the
+ * step progress, and the stars are a radio group of 48dp targets on solid ground, filled in `primary-text`, with a
+ * selection haptic as the value changes and a success haptic on submit.
  *
  * Owns only the in-progress selection; submission, navigation, and error
  * recovery belong to the route.
@@ -45,23 +49,24 @@ export function RatingStep({
   const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
   const [score, setScore] = useState<number | null>(null);
+  const filled: string = Colors[theme]['primary-text'];
+
+  const choose = (value: number): void => {
+    if (value !== score) void Haptics.selectionAsync();
+    setScore(value);
+  };
 
   return (
     <View className="flex-1 bg-background">
-      <View className="px-md pb-sm" style={{ paddingTop: insets.top + Spacing.md }}>
-        <IconButton
-          variant="default"
-          accessibilityLabel="Go back"
-          accessibilityHint="Leaves without rating this event"
-          disabled={isSubmitting}
-          onPress={onBack}
-        >
-          <ArrowLeft size={20} color={Colors[theme].foreground} />
-        </IconButton>
-      </View>
+      <ScreenHeader
+        onBack={(): void => {
+          if (!isSubmitting) onBack();
+        }}
+        backHint="Leaves without rating this event"
+        right={<HeaderStepLabel label={stepLabel} />}
+      />
 
-      <View className="flex-1 justify-center p-xl">
-        {stepLabel ? <Text className="mb-sm text-center text-label-sm text-muted-foreground">{stepLabel}</Text> : null}
+      <View className="flex-1 justify-center p-xl" style={{ paddingBottom: insets.bottom + Spacing.xl }}>
         <Text className="mb-xs text-center font-allo-bold text-headline-md" accessibilityRole="header">
           How was it?
         </Text>
@@ -69,26 +74,31 @@ export function RatingStep({
           {ganapTitle}
         </Text>
 
-        <View className="mb-lg flex-row justify-center gap-sm">
-          {SCORES.map(
-            (value: number): ReactElement => (
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={`Rate ${ganapTitle}`}
+          className="mb-lg flex-row justify-center gap-xs"
+        >
+          {SCORES.map((value: number): ReactElement => {
+            const lit: boolean = score !== null && value <= score;
+            return (
               <Pressable
                 key={value}
-                accessibilityRole="button"
+                accessibilityRole="radio"
                 accessibilityLabel={`${value} ${value === 1 ? 'star' : 'stars'}`}
-                accessibilityState={{ selected: score !== null && value <= score }}
+                accessibilityState={{ checked: score === value, disabled: isSubmitting }}
                 disabled={isSubmitting}
-                onPress={(): void => setScore(value)}
+                onPress={(): void => choose(value)}
                 className="min-h-touch min-w-touch items-center justify-center active:opacity-70"
               >
                 <Star
                   size={36}
-                  color={score !== null && value <= score ? Colors[theme].primary : Colors[theme]['muted-foreground']}
-                  fill={score !== null && value <= score ? Colors[theme].primary : 'transparent'}
+                  color={lit ? filled : Colors[theme]['muted-foreground']}
+                  fill={lit ? filled : 'transparent'}
                 />
               </Pressable>
-            ),
-          )}
+            );
+          })}
         </View>
 
         {submissionError && (
@@ -103,7 +113,9 @@ export function RatingStep({
             loading={isSubmitting}
             disabled={score === null || isSubmitting}
             onPress={(): void => {
-              if (score !== null) void onSubmit(score);
+              if (score === null) return;
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              void onSubmit(score);
             }}
           >
             Submit rating
