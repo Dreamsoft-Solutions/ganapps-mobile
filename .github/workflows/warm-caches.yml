@@ -1,0 +1,53 @@
+name: Warm caches
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - package-lock.json
+      - .github/workflows/warm-caches.yml
+  schedule:
+    - cron: '0 18 * * *' # 02:00 Philippine time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-caches
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    name: Warm dependency caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        id: npm-cache
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.npm-cache.outputs.cache-hit != 'true'
+        run: npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.3
+      - uses: actions/checkout@v7
+        with:
+          repository: Dreamsoft-Solutions/ganapps-server
+          ref: master
+          token: ${{ secrets.PACT_REPO_TOKEN }}
+          path: .pact-provider
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        id: pnpm-cache
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: .pact-provider/pnpm-lock.yaml
+      - if: steps.pnpm-cache.outputs.cache-hit != 'true'
+        run: pnpm --dir .pact-provider install --frozen-lockfile --ignore-scripts
