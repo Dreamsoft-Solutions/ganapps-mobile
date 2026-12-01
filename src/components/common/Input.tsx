@@ -33,6 +33,8 @@ interface InputProps {
   returnKeyType?: ReturnKeyTypeOptions;
   /** Called by the keyboard's return key, for example to focus the next field with `setFocus`. */
   onSubmitEditing?: () => void;
+  /** Shows a live `count/maxLength` under the field, right-aligned, such as the bio's 280. Needs `maxLength`. */
+  showCount?: boolean;
   /** `code` draws a one-time code: large, centred, widely spaced digits. */
   variant?: 'default' | 'code';
 }
@@ -72,6 +74,7 @@ export function Input({
   textContentType,
   returnKeyType,
   onSubmitEditing,
+  showCount = false,
   variant = 'default',
 }: InputProps): ReactElement {
   const { control, formState } = useFormContext();
@@ -143,8 +146,25 @@ export function Input({
             />
             {iconRight && <View className="ml-2">{iconRight}</View>}
           </View>
-          {error && <Text className="text-destructive text-body-md mt-1">{error}</Text>}
-          {!error && helperText && <Text className="mt-1 text-label-sm text-muted-foreground">{helperText}</Text>}
+          {error || helperText || (showCount && maxLength) ? (
+            <View className="mt-1 flex-row items-start gap-sm">
+              <View className="min-w-0 flex-1">
+                {error ? <Text className="text-destructive text-body-md">{error}</Text> : null}
+                {!error && helperText ? (
+                  <Text className="text-label-sm text-muted-foreground">{helperText}</Text>
+                ) : null}
+              </View>
+              {showCount && maxLength ? (
+                <Text
+                  className="text-label-sm text-muted-foreground"
+                  style={{ fontVariant: ['tabular-nums'] }}
+                  accessibilityLabel={`${String(value ?? '').length} of ${maxLength} characters`}
+                >
+                  {`${String(value ?? '').length}/${maxLength}`}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       )}
     />
