@@ -195,6 +195,7 @@ export default function GanapDetailScreen(): ReactElement {
         friendsGoingError={friendsGoingQuery.error}
         hasMoreFriendsGoing={Boolean(friendsGoingQuery.hasNextPage)}
         isRefreshing={isRefetching || friendsGoingQuery.isRefetching || businessQuery.isRefetching}
+        isCovered={shareUrl !== null}
         onBack={handleBack}
         onRefresh={async (): Promise<void> => {
           await Promise.all([refetch(), friendsGoingQuery.refetch(), businessQuery.refetch()]);

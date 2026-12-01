@@ -24,6 +24,7 @@ interface EventLocationPreviewProps {
  * @returns A semantic address card.
  */
 function AddressCard({ ganap }: EventLocationPreviewProps): ReactElement {
+  const theme = useResolvedTheme();
   const label: string = ganap.address?.trim() || 'Location unavailable';
 
   return (
@@ -33,8 +34,8 @@ function AddressCard({ ganap }: EventLocationPreviewProps): ReactElement {
       longitude={ganap.locationLong}
       locationName={ganap.address}
     >
-      <Card className="flex-row items-center">
-        <MapPin size={20} className="mr-sm text-primary-text" />
+      <Card className="min-h-touch flex-row items-center gap-md">
+        <MapPin size={20} color={Colors[theme]['primary-text']} />
         <Text className="flex-1 text-body-md" accessibilityRole="text">
           {label}
         </Text>

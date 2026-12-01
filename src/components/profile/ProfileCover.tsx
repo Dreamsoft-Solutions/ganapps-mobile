@@ -1,22 +1,15 @@
-import { useFocusEffect } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
 import { BadgeCheck } from 'lucide-react-native';
-import { type ReactElement, type ReactNode, useCallback } from 'react';
+import type { ReactElement } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/common/Avatar';
 import { PressableScale } from '@/components/common/PressableScale';
 import { Text } from '@/components/common/Text';
-import { HeaderBar } from '@/components/navigation/ScreenHeader';
+import { isCoverCollapsed } from '@/components/navigation/CoverHeader';
 import { ProfileBanner } from '@/components/profile/ProfileBanner';
-import { Spacing } from '@/constants/theme';
-import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 
 /** The banner's height below the status bar, in dp. */
 const BANNER_HEIGHT: number = 176;
-
-/** Scrolled this far, the banner is under the header, so the header draws its Bar and title. */
-const COLLAPSE_AT: number = BANNER_HEIGHT - 64;
 
 /** Profile stat numbers: 28/34 Allo Bold with tabular figures (DESIGN.md, Type roles). */
 const STAT_NUMBER_STYLE = {
@@ -52,79 +45,14 @@ export interface ProfileCoverProps {
   stats?: readonly ProfileStat[];
 }
 
-/** Props for {@link ProfileCoverHeader}. */
-export interface ProfileCoverHeaderProps {
-  /** Shown once the banner has scrolled away. */
-  title: string;
-  /** From {@link isProfileCoverCollapsed}. */
-  collapsed: boolean;
-  /** A full-screen sheet is open over the screen, so the status bar follows the theme. */
-  covered?: boolean;
-  /** Floating glass controls at the top left, such as Back. */
-  leading?: ReactNode;
-  /** Floating glass controls at the top right, such as Edit, My code and Settings. */
-  trailing?: ReactNode;
-}
-
 /**
  * Whether a profile has scrolled its banner under the header.
  *
  * @param event - The ScrollView's scroll event.
- * @returns `true` once the header should draw its Bar and title.
+ * @returns `true` once the `CoverHeader` should draw its Bar and title.
  */
 export function isProfileCoverCollapsed(event: NativeSyntheticEvent<NativeScrollEvent>): boolean {
-  return event.nativeEvent.contentOffset.y > COLLAPSE_AT;
-}
-
-/**
- * The header pinned over a {@link ProfileCover}: glass controls floating over the banner at rest, and the
- * standard Bar with the name once the banner scrolls away. The status bar is light over the banner, which is
- * dark green in both themes, and follows the theme once collapsed. Render it after the ScrollView.
- *
- * @param props - The title, whether the banner has scrolled away, and the controls either side.
- * @returns The pinned header.
- * @example
- * <ProfileCoverHeader title={displayName} collapsed={collapsed} trailing={<IconButton ... />} />
- */
-export function ProfileCoverHeader({
-  title,
-  collapsed,
-  covered = false,
-  leading,
-  trailing,
-}: ProfileCoverHeaderProps): ReactElement {
-  const insets = useSafeAreaInsets();
-  const theme = useResolvedTheme();
-  useFocusEffect(
-    useCallback((): (() => void) => {
-      const themed = theme === 'dark' ? 'light' : 'dark';
-      setStatusBarStyle(collapsed || covered ? themed : 'light');
-      return (): void => setStatusBarStyle(themed);
-    }, [theme, collapsed, covered]),
-  );
-
-  return (
-    <View
-      className="absolute inset-x-0 top-0 z-10"
-      style={{ paddingTop: insets.top + Spacing.xs }}
-      pointerEvents="box-none"
-    >
-      <HeaderBar scrolled={collapsed} />
-      <View className="min-h-touch flex-row items-center gap-sm px-md pb-xs" pointerEvents="box-none">
-        {leading}
-        <View className="min-w-0 flex-1" pointerEvents="none">
-          {collapsed && (
-            <Text className="font-allo-bold text-headline-md" numberOfLines={1}>
-              {title}
-            </Text>
-          )}
-        </View>
-        <View className="flex-row gap-sm" pointerEvents="box-none">
-          {trailing}
-        </View>
-      </View>
-    </View>
-  );
+  return isCoverCollapsed(event, BANNER_HEIGHT);
 }
 
 /**
@@ -165,7 +93,7 @@ function StatCell({ stat }: { stat: ProfileStat }): ReactElement {
 /**
  * The top of a profile: the shared banner (hub #313 will let Users set their own) running under the status
  * bar, the avatar centred over its lower edge, then the name, username, bio and stats. Used by the Profile
- * tab and by the profile other Users see, with {@link ProfileCoverHeader} pinned over it for the controls.
+ * tab and by the profile other Users see, with `CoverHeader` pinned over it for the controls.
  *
  * @param props - The identity to draw, and the optional bio and stats.
  * @returns The profile cover.
@@ -195,7 +123,7 @@ export function ProfileCover({
         <View className="rounded-full bg-background p-1">
           <Avatar src={displayPicture} name={displayName} size="lg" />
         </View>
-        <View className="mt-sm flex-row items-center justify-center self-stretch">
+        <View className="mt-sm flex-row items-center justify-center gap-xs self-stretch">
           <Text
             className="shrink text-center font-allo-bold text-headline-lg"
             numberOfLines={2}
@@ -206,7 +134,7 @@ export function ProfileCover({
           >
             {displayName}
           </Text>
-          {isVerified && <BadgeCheck size={22} className="ml-2 text-primary-text" />}
+          {isVerified && <BadgeCheck size={22} className="text-primary-text" />}
         </View>
         <Text className="text-center text-body-md text-muted-foreground" numberOfLines={1}>
           @{username}

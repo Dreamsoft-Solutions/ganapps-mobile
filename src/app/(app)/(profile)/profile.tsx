@@ -9,12 +9,12 @@ import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
 import { MyCodeSheet } from '@/components/friends/MyCodeSheet';
+import { CoverHeader } from '@/components/navigation/CoverHeader';
 import { MyEventCard } from '@/components/profile/MyEventCard';
 import {
   formatProfileSince,
   isProfileCoverCollapsed,
   ProfileCover,
-  ProfileCoverHeader,
   type ProfileStat,
 } from '@/components/profile/ProfileCover';
 import { ProfilePromptCard } from '@/components/profile/ProfilePromptCard';
@@ -237,7 +237,7 @@ export default function ProfileScreen(): ReactElement {
           </Button>
         </View>
       </ScrollView>
-      <ProfileCoverHeader
+      <CoverHeader
         title={displayName}
         collapsed={collapsed}
         covered={isCodeOpen}

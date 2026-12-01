@@ -17,7 +17,8 @@ import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { MyEventCard } from '@/components/profile/MyEventCard';
-import { isProfileCoverCollapsed, ProfileCover, ProfileCoverHeader } from '@/components/profile/ProfileCover';
+import { CoverHeader } from '@/components/navigation/CoverHeader';
+import { isProfileCoverCollapsed, ProfileCover } from '@/components/profile/ProfileCover';
 import { formatInterestLabel } from '@/constants/interests';
 import { Routes } from '@/constants/routes';
 import { Colors } from '@/constants/theme';
@@ -204,7 +205,7 @@ export default function FriendProfileScreen(): ReactElement {
           </View>
         )}
       </ScrollView>
-      <ProfileCoverHeader
+      <CoverHeader
         title={profile.displayName}
         collapsed={collapsed}
         leading={
