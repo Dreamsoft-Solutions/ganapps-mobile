@@ -43,6 +43,7 @@ export interface RouteTable {
   };
   profileEdit: Href;
   profileSettings: Href;
+  profileBlockedUsers: Href;
   profileJoined: Href;
   businessProfile: (businessId: string, returnTo?: 'my-events') => Href;
   friendAddWithCode: (code: string) => Href;
@@ -137,6 +138,7 @@ export const Routes: RouteTable = {
 
   profileEdit: { pathname: '/(app)/(profile)/edit' },
   profileSettings: { pathname: '/(app)/(profile)/settings' },
+  profileBlockedUsers: { pathname: '/(app)/(profile)/blocked-users' },
   profileJoined: { pathname: '/(app)/(profile)/joined' },
 
   /** Builds an authenticated organization profile route.

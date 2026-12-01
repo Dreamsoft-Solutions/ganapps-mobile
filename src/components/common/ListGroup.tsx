@@ -16,6 +16,8 @@ export interface ListRowProps {
   detail?: string;
   /** A 32dp tile on the leading side, on `glass-tint-primary` with a `primary-text` glyph. */
   icon?: LucideIcon;
+  /** A 32dp element in place of the icon tile, such as `<Avatar size="xs" />`. Ignored when `icon` is set. */
+  leading?: ReactNode;
   /** One trailing element: a muted value, such as the current choice. */
   value?: string;
   /** One trailing element: a control such as a `Switch`. The row then does not take taps itself. */
@@ -33,7 +35,7 @@ export interface ListRowProps {
 }
 
 /**
- * One row of a {@link ListGroup}: an optional icon tile, the title with an optional detail, then one trailing
+ * One row of a {@link ListGroup}: an optional icon tile (or another 32dp leading element), the title with an optional detail, then one trailing
  * element (a value, a control, a check or a chevron). At least 52dp tall; it grows with the text size.
  * Pressable rows highlight in `accent` while pressed.
  *
@@ -44,6 +46,7 @@ export function ListRow({
   title,
   detail,
   icon: Icon,
+  leading,
   value,
   control,
   checked = false,
@@ -57,6 +60,7 @@ export function ListRow({
   const colors = Colors[theme];
   const ink: string = destructive ? colors.destructive : colors.foreground;
   const tappable: boolean = onPress !== undefined && control === undefined;
+  const hasLeading: boolean = Icon !== undefined || leading !== undefined;
 
   const content: ReactElement = (
     <View
@@ -73,6 +77,10 @@ export function ListRow({
           }}
         >
           <Icon size={18} color={destructive ? colors.destructive : colors['primary-text']} />
+        </View>
+      ) : leading ? (
+        <View className="items-center justify-center" style={{ width: ICON_TILE, height: ICON_TILE }}>
+          {leading}
         </View>
       ) : null}
       <View className="min-w-0 flex-1">
@@ -93,7 +101,7 @@ export function ListRow({
       {divider ? (
         <View
           className="h-px bg-border"
-          style={{ marginLeft: Icon ? Spacing.md + ICON_TILE + Spacing.sm : Spacing.md }}
+          style={{ marginLeft: hasLeading ? Spacing.md + ICON_TILE + Spacing.sm : Spacing.md }}
         />
       ) : null}
       {tappable ? (
