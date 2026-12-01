@@ -1162,9 +1162,10 @@ undo. One row is open at a time.
 `ListGroup` and `ListRow` (`components/common/ListGroup.tsx`) are the inset grouped list for Settings and
 any list of options: a `label-md` header, one solid `card` of rows (at least 52dp, growing with the text)
 split by hairlines that start at the text, and an optional footer. A row has an optional 32dp icon tile on
-`glass-tint-primary`, the title and a detail, then one trailing element: a value, a control, a check, or a
-chevron when it goes somewhere. Destructive rows go in their own last group, in `destructive`, without a
-chevron.
+`glass-tint-primary` (or a 32dp `leading` element such as `<Avatar size="xs" />`), the title and a detail,
+then one trailing element: a value, a control, a check, or a chevron when it goes somewhere. Destructive rows
+go in their own last group, in `destructive`, without a chevron. Settings is built this way, and Blocked users
+is its own page from a row with the count.
 
 ### Tabs and search
 

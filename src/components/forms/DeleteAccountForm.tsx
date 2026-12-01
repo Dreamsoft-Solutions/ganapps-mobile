@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
 import { Input } from '@/components/common/Input';
+import { ListRow } from '@/components/common/ListGroup';
 import { Text } from '@/components/common/Text';
 import { ErrorCodes } from '@/constants/errors';
 import { useAuth } from '@/hooks/useAuth';
@@ -28,10 +29,11 @@ function getDeletionErrorMessage(error: ParsedApiError): string {
 /** Props for {@link DeleteAccountForm}. */
 interface DeleteAccountFormProps {
   /**
-   * How the entry point is drawn: a destructive `button` (Settings), or a quiet text `link` where
-   * deletion is not the screen's purpose (email verification). The sheet behind it is the same.
+   * How the entry point is drawn: a destructive `row` for a `ListGroup` (Settings), a destructive `button`,
+   * or a quiet text `link` where deletion is not the screen's purpose (email verification). The sheet behind
+   * it is the same.
    */
-  trigger?: 'button' | 'link';
+  trigger?: 'row' | 'button' | 'link';
 }
 
 /**
@@ -39,7 +41,9 @@ interface DeleteAccountFormProps {
  * @param props - How the entry point is drawn
  * @returns A destructive entry button or link and a keyboard-safe confirmation form.
  * @example
- * <DeleteAccountForm trigger="link" />
+ * <ListGroup footer="Deleting your account removes your profile, friends and event history.">
+ *   <DeleteAccountForm trigger="row" />
+ * </ListGroup>
  */
 export function DeleteAccountForm({ trigger = 'button' }: DeleteAccountFormProps): ReactElement {
   const { deleteAccount, deleteAccountMutation } = useAuth();
@@ -95,13 +99,22 @@ export function DeleteAccountForm({ trigger = 'button' }: DeleteAccountFormProps
 
   return (
     <>
-      <Button
-        variant={trigger === 'link' ? 'link' : 'destructive'}
-        accessibilityHint="Opens confirmation for irreversible account deletion"
-        onPress={open}
-      >
-        Delete account
-      </Button>
+      {trigger === 'row' ? (
+        <ListRow
+          title="Delete account"
+          destructive
+          accessibilityHint="Opens confirmation for irreversible account deletion"
+          onPress={open}
+        />
+      ) : (
+        <Button
+          variant={trigger === 'link' ? 'link' : 'destructive'}
+          accessibilityHint="Opens confirmation for irreversible account deletion"
+          onPress={open}
+        >
+          Delete account
+        </Button>
+      )}
       <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
         <SafeAreaView className="flex-1 bg-background">
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">

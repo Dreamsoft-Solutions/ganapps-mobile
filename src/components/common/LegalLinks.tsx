@@ -9,9 +9,17 @@ interface LegalLinksProps {
   inline?: boolean;
 }
 
-const SUPPORT_EMAIL = 'contact@ganapps.com';
+/** Where Contact us writes to. */
+export const SUPPORT_EMAIL = 'contact@ganapps.com';
 
-async function openLegalPage(url: string | undefined): Promise<void> {
+/**
+ * Opens a policy page in the browser, or shows an error toast when the URL is missing or not https.
+ * @param url - The page's address, usually from an `EXPO_PUBLIC_*_URL` variable.
+ * @returns Resolves once the browser opened or the toast showed.
+ * @example
+ * void openLegalPage(process.env.EXPO_PUBLIC_TERMS_URL);
+ */
+export async function openLegalPage(url: string | undefined): Promise<void> {
   try {
     if (!url || new URL(url).protocol !== 'https:') throw new Error('Missing legal URL');
     await Linking.openURL(url);
@@ -20,7 +28,11 @@ async function openLegalPage(url: string | undefined): Promise<void> {
   }
 }
 
-async function openSupportEmail(): Promise<void> {
+/**
+ * Opens the email app addressed to {@link SUPPORT_EMAIL}, or shows the address in a toast when it cannot.
+ * @returns Resolves once the email app opened or the toast showed.
+ */
+export async function openSupportEmail(): Promise<void> {
   try {
     await Linking.openURL(`mailto:${SUPPORT_EMAIL}`);
   } catch {

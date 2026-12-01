@@ -8,6 +8,7 @@ export default function ProfileLayout(): ReactElement {
       <Stack.Screen name="edit" />
       <Stack.Screen name="joined" />
       <Stack.Screen name="settings" />
+      <Stack.Screen name="blocked-users" />
     </Stack>
   );
 }
