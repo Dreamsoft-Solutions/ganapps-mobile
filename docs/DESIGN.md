@@ -1134,13 +1134,37 @@ undo. One row is open at a time.
   peek. Swiping down dismisses, with a confirmation if the person has typed something. One
   sheet at a time. Cancel sits top-leading and Done top-trailing. The ground behind is `scrim`.
   A short sheet is glass; a form or detail sheet is solid.
-- **Confirming a choice** after an action: a confirmation sheet.
-- **Rare, serious, irreversible actions:** an alert, with at most three buttons. Never show an
-  alert at launch.
-- **Completion:** a `Toast`.
+- **`Sheet`** (`components/common/Sheet.tsx`) is every modal sheet, on `@gorhom/bottom-sheet`'s
+  `BottomSheetModal` under the root `BottomSheetModalProvider`: the grabber, the glass edge (radius `2xl`,
+  `rim-lg`, island lift), `scrim` behind, and either a content-fit height or `size="resizable"` (medium and
+  large; My code and Share). The handle drags it and it can be caught mid-flight; a light haptic plays when
+  it lands on another detent. Swipe down, the scrim and hardware Back close it unless `locked` (a request in
+  flight). It is `solid` by default. Fields inside are `SheetTextInput`; with the keyboard up, a scrolling
+  sheet grows by the keyboard and scrolls the field into view. The report, moderation, location priming,
+  My code and Share sheets use it.
+- **Confirming a choice** after an action: a confirmation sheet. Call `confirmAction({ title, message,
+  confirmLabel, cancelLabel? })` from `store/confirm.store.ts`; `ConfirmHost` draws a solid sheet with the
+  question, the action on top (`destructive` unless `destructive: false`) and Cancel under it, and the call
+  resolves `true` or `false`. It stacks over an open sheet (`stack="push"`), as Regenerate does over My code.
+  Leave this event, Cancel your request, Unfriend, Block, Discard your answers and Regenerate code use it.
+- **Rare, serious, irreversible actions:** an alert, with at most three buttons, or a dedicated screen:
+  Delete account keeps its screen, with Continue and Delete in `destructive` and Cancel as the safe choice.
+  Never show an alert at launch.
+- **Completion:** a `Toast`, never an alert: Registration submitted, QR image saved, Report received,
+  Profile saved, New Friend Code ready. A toast with only a title is strong glass; one with a message, and
+  every error, is solid with the glass rim.
 - **Everyday reversible actions** ask no question. They happen, and an Undo toast follows.
   Pass the action to `showToast` (`{ label: 'Undo', onPress }`); a toast with an action stays 6s and
   draws the action as its own button, as unsaving on the Events tab does.
+
+### List groups
+
+`ListGroup` and `ListRow` (`components/common/ListGroup.tsx`) are the inset grouped list for Settings and
+any list of options: a `label-md` header, one solid `card` of rows (at least 52dp, growing with the text)
+split by hairlines that start at the text, and an optional footer. A row has an optional 32dp icon tile on
+`glass-tint-primary`, the title and a detail, then one trailing element: a value, a control, a check, or a
+chevron when it goes somewhere. Destructive rows go in their own last group, in `destructive`, without a
+chevron.
 
 ### Tabs and search
 
@@ -1158,7 +1182,7 @@ controls rest above the Mapbox logo row.
 
 Selection, impact (light or medium), and notification (success, warning or error). Haptics are
 never the only signal. Through `expo-haptics`: a medium impact opens the chat message menu, a selection
-tick picks or removes a reaction, and a light impact sends a message.
+tick picks or removes a reaction, a light impact sends a message or lands a sheet on a new detent.
 
 ### Motion
 

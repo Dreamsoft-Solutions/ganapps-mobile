@@ -1,3 +1,4 @@
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import '../global.css';
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import { type ReactElement, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ErrorView } from '@/components/common/Error';
+import { ConfirmHost } from '@/components/common/ConfirmHost';
 import { ToastHost } from '@/components/common/ToastHost';
 import { SplashView } from '@/components/onboarding/SplashView';
 import { Routes } from '@/constants/routes';
@@ -157,7 +159,10 @@ export default function RootLayout(): ReactElement {
   return (
     <RootProvider>
       <ThemeProvider>
-        <RootLayoutNav />
+        <BottomSheetModalProvider>
+          <RootLayoutNav />
+          <ConfirmHost />
+        </BottomSheetModalProvider>
         <ToastHost />
       </ThemeProvider>
     </RootProvider>

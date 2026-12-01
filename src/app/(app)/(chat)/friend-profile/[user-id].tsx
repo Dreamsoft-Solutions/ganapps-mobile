@@ -1,14 +1,8 @@
+import { confirmAction } from '@/store/confirm.store';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Ban, Ellipsis, MessageCircle, UserMinus } from 'lucide-react-native';
 import { type ReactElement, useState } from 'react';
-import {
-  Alert,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  RefreshControl,
-  ScrollView,
-  View,
-} from 'react-native';
+import { type NativeScrollEvent, type NativeSyntheticEvent, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorView } from '@/components/common/Error';
 import { HeaderMenu } from '@/components/common/HeaderMenu';
@@ -59,58 +53,40 @@ export default function FriendProfileScreen(): ReactElement {
   const unfriendMutation = useUnfriendMutation();
   const blockMutation = useBlockUserMutation();
 
-  const handleUnfriend = (): void => {
+  const handleUnfriend = async (): Promise<void> => {
     if (!profileQuery.data) return;
-    Alert.alert(
-      'Unfriend user',
-      `Remove ${profileQuery.data.displayName} from your Friends list? Existing Direct history remains server-authorized.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Unfriend',
-          style: 'destructive',
-          onPress: (): void => {
-            void unfriendMutation
-              .mutateAsync(userId)
-              .then((): void => {
-                showToast('success', 'Friendship ended.');
-                router.back();
-              })
-              .catch((error: unknown): void => {
-                const normalized: Error = error instanceof Error ? error : new Error('Unable to unfriend this user.');
-                showToast('error', getFriendErrorMessage(normalized, 'Unable to unfriend this user.'));
-              });
-          },
-        },
-      ],
-    );
+    const confirmed: boolean = await confirmAction({
+      title: `Unfriend ${profileQuery.data.displayName}?`,
+      message: 'They leave your Friends list. Your Direct Chat history stays.',
+      confirmLabel: 'Unfriend',
+    });
+    if (!confirmed) return;
+    try {
+      await unfriendMutation.mutateAsync(userId);
+      showToast('success', 'Friendship ended.');
+      router.back();
+    } catch (error: unknown) {
+      const normalized: Error = error instanceof Error ? error : new Error('Unable to unfriend this user.');
+      showToast('error', getFriendErrorMessage(normalized, 'Unable to unfriend this user.'));
+    }
   };
 
-  const handleBlock = (): void => {
+  const handleBlock = async (): Promise<void> => {
     if (!profileQuery.data) return;
-    Alert.alert(
-      'Block user',
-      `Blocking ${profileQuery.data.displayName} ends the Friendship. Unblocking will not restore it or a pending request.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block user',
-          style: 'destructive',
-          onPress: (): void => {
-            void blockMutation
-              .mutateAsync({ userId })
-              .then((): void => {
-                showToast('success', 'User blocked.');
-                router.back();
-              })
-              .catch((error: unknown): void => {
-                const normalized: Error = error instanceof Error ? error : new Error('Unable to block this user.');
-                showToast('error', getFriendErrorMessage(normalized, 'Unable to block this user.'));
-              });
-          },
-        },
-      ],
-    );
+    const confirmed: boolean = await confirmAction({
+      title: `Block ${profileQuery.data.displayName}?`,
+      message: 'Blocking ends the Friendship. Unblocking will not restore it or a pending request.',
+      confirmLabel: 'Block user',
+    });
+    if (!confirmed) return;
+    try {
+      await blockMutation.mutateAsync({ userId });
+      showToast('success', 'User blocked.');
+      router.back();
+    } catch (error: unknown) {
+      const normalized: Error = error instanceof Error ? error : new Error('Unable to block this user.');
+      showToast('error', getFriendErrorMessage(normalized, 'Unable to block this user.'));
+    }
   };
 
   const handleMessage = (): void => {
