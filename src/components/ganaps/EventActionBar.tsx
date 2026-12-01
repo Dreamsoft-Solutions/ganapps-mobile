@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react';
-import { View } from 'react-native';
+import { type LayoutChangeEvent, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
+import { Glass } from '@/components/common/Glass';
 import { Text } from '@/components/common/Text';
-import { Spacing } from '@/constants/theme';
+import { BorderRadius, Spacing } from '@/constants/theme';
 import type { GanapActionModel } from '@/utils/ganap-detail';
 
 interface EventActionBarProps {
@@ -13,19 +14,23 @@ interface EventActionBarProps {
   onSecondaryAction: () => void | Promise<void>;
   /** Opens the report flow for this Ganap. */
   onReport: () => void;
+  /** Reports the bar's full height, safe area included, so the page can scroll clear of it. */
+  onHeight?: (height: number) => void;
 }
 
 /**
- * Sticky action surface for registration and Event Hub entry decisions.
- *
- * The tab bar hides on Ganap screens, so the bar pads itself by the bottom safe-area inset.
+ * Floating action surface for registration and Event Hub entry decisions, on the Island layer: a
+ * strong-glass card (`rim-lg`, island lift, radius `2xl`) on the island inset above the bottom edge, as
+ * the tab bar island is. The tab bar hides on Ganap screens, so the bar pads itself by the bottom
+ * safe-area inset. Off the map, Glass draws its Solid tier, so the page never shows through behind words.
  *
  * The primary button is keyed by its variant, so a switch from `outline` to `default` mounts a new
  * button. react-native-css-interop cannot add the default variant's shadow variables to a mounted
  * button, and in development its upgrade warning throws "Couldn't find a navigation context".
  *
- * @param props - Action model, pending state, primary/secondary action handlers, and the report handler.
- * @returns The fixed action bar with an optional secondary action and the Report Event link.
+ * @param props - Action model, pending state, primary/secondary action handlers, the report handler and
+ *   the height callback.
+ * @returns The floating action bar with an optional secondary action and the Report Event link.
  */
 export function EventActionBar({
   model,
@@ -33,16 +38,26 @@ export function EventActionBar({
   onPrimaryAction,
   onSecondaryAction,
   onReport,
+  onHeight,
 }: EventActionBarProps): ReactElement {
   const insets = useSafeAreaInsets();
   const primaryVariant: 'outline' | 'default' = model.primary?.action === 'leave' ? 'outline' : 'default';
 
   return (
     <View
-      className="absolute bottom-0 left-0 right-0 border-t border-border bg-background px-md pt-sm"
-      style={{ paddingBottom: insets.bottom + Spacing.xs }}
+      pointerEvents="box-none"
+      className="absolute bottom-0 left-0 right-0 px-sm"
+      style={{ paddingBottom: insets.bottom + Spacing['island-inset'] }}
+      onLayout={(event: LayoutChangeEvent): void => onHeight?.(event.nativeEvent.layout.height)}
     >
-      <View className="w-full max-w-3xl self-center">
+      <Glass
+        variant="strong"
+        lift="island"
+        rim="lg"
+        radius={BorderRadius['2xl']}
+        className="w-full max-w-3xl self-center px-md pt-md"
+        style={{ paddingBottom: Spacing.xs }}
+      >
         {model.statusLabel && (
           <Text className="mb-sm text-center text-body-md text-muted-foreground">{model.statusLabel}</Text>
         )}
@@ -68,7 +83,7 @@ export function EventActionBar({
         <Button variant="link" size="sm" accessibilityHint="Opens a form to report this event" onPress={onReport}>
           Report event
         </Button>
-      </View>
+      </Glass>
     </View>
   );
 }
