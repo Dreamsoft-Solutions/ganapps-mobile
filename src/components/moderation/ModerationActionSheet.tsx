@@ -1,21 +1,12 @@
+import { Sheet, SheetTextInput } from '@/components/common/Sheet';
 import { X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
-import {
-  AccessibilityInfo,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { Button } from '@/components/common/Button';
 import { IconButton } from '@/components/common/IconButton';
 import { Text } from '@/components/common/Text';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { showToast } from '@/store/toast.store';
 import type { CreateReportInput, ModerationReportReason, ModerationReportReceipt } from '@/types/moderation.types';
@@ -140,7 +131,6 @@ export function ModerationActionSheet({
   onUnsend,
   initialStep = 'actions',
 }: ModerationActionSheetProps): ReactElement | null {
-  const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
   const [step, setStep] = useState<SheetStep>('actions');
   const [reason, setReason] = useState<ModerationReportReason | null>(null);
@@ -321,7 +311,7 @@ export function ModerationActionSheet({
             <Text nativeID="moderation-details-label" className="mb-xs font-allo-semibold text-label-md">
               Details (optional)
             </Text>
-            <TextInput
+            <SheetTextInput
               accessibilityLabel="Details (optional)"
               aria-labelledby="moderation-details-label"
               multiline
@@ -441,21 +431,8 @@ export function ModerationActionSheet({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close} accessibilityViewIsModal>
-      <View className="flex-1 justify-end bg-black/40">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? Spacing.md : 0}
-          className="max-h-[92%] rounded-t-xl bg-popover"
-        >
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ padding: Spacing.md, paddingBottom: insets.bottom + Spacing.md }}
-          >
-            {content}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={close} locked={isSubmitting} scroll accessibilityLabel="Moderation actions">
+      <View className="px-md">{content}</View>
+    </Sheet>
   );
 }

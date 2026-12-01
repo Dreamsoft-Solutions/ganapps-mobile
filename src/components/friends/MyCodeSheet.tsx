@@ -1,7 +1,8 @@
+import { confirmAction } from '@/store/confirm.store';
+import { Sheet } from '@/components/common/Sheet';
 import { Share2, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
-import { Alert, Modal, ScrollView, Share, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Share, View } from 'react-native';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
 import { Empty } from '@/components/common/Empty';
@@ -10,7 +11,7 @@ import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
 import { ShareQrCode } from '@/components/common/ShareQrCode';
 import { Text } from '@/components/common/Text';
-import { Spacing } from '@/constants/theme';
+
 import { useRegenerateFriendCodeMutation } from '@/hooks/mutations/useFriendsMutation';
 import { useFriendsCodeQuery } from '@/hooks/queries/useFriendsQuery';
 import { showToast } from '@/store/toast.store';
@@ -44,39 +45,32 @@ async function shareFriendCode(code: string): Promise<void> {
  * <MyCodeSheet visible={isCodeOpen} onClose={(): void => setIsCodeOpen(false)} />
  */
 export function MyCodeSheet({ visible, onClose }: { visible: boolean; onClose: () => void }): ReactElement {
-  const insets = useSafeAreaInsets();
   const query = useFriendsCodeQuery(visible);
   const regenerate = useRegenerateFriendCodeMutation();
   const code: string | null = query.data?.code ?? null;
   const shareUrl: string | null = tryBuildFriendShareUrl(code);
   const failure: Error | null = getQueryFailure(query);
 
-  const handleRegenerate = (): void => {
-    Alert.alert('Regenerate Friend Code', 'Your current code will stop working immediately. Continue?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Regenerate',
-        style: 'destructive',
-        onPress: (): void => {
-          void regenerate.mutateAsync().catch((error: unknown): void => {
-            const normalized: Error = error instanceof Error ? error : new Error('Unable to regenerate code.');
-            showToast('error', getFriendErrorMessage(normalized, 'Unable to regenerate your Friend Code.'));
-          });
-        },
-      },
-    ]);
+  const handleRegenerate = async (): Promise<void> => {
+    const confirmed: boolean = await confirmAction({
+      title: 'Regenerate your Friend Code?',
+      message: 'Your current code and link stop working right away.',
+      confirmLabel: 'Regenerate',
+    });
+    if (!confirmed) return;
+    try {
+      await regenerate.mutateAsync();
+      showToast('success', 'New Friend Code ready.');
+    } catch (error: unknown) {
+      const normalized: Error = error instanceof Error ? error : new Error('Unable to regenerate code.');
+      showToast('error', getFriendErrorMessage(normalized, 'Unable to regenerate your Friend Code.'));
+    }
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-      accessibilityViewIsModal
-    >
-      <View className="flex-1 bg-background px-md" style={{ paddingTop: insets.top + Spacing.md }}>
-        <View className="mb-lg flex-row items-center justify-between">
+    <Sheet visible={visible} onClose={onClose} size="resizable" scroll accessibilityLabel="My code">
+      <View className="px-md">
+        <View className="mb-md flex-row items-center justify-between">
           <Text className="font-allo-bold text-headline-md" accessibilityRole="header">
             My code
           </Text>
@@ -84,7 +78,7 @@ export function MyCodeSheet({ visible, onClose }: { visible: boolean; onClose: (
             <X size={20} />
           </IconButton>
         </View>
-        <ScrollView className="flex-1" contentContainerClassName="gap-md pb-lg">
+        <View className="gap-md">
           {query.isLoading ? (
             <Loading message="Loading your Friend Code" />
           ) : failure ? (
@@ -126,7 +120,7 @@ export function MyCodeSheet({ visible, onClose }: { visible: boolean; onClose: (
                   variant="secondary"
                   loading={regenerate.isPending}
                   disabled={regenerate.isPending}
-                  onPress={handleRegenerate}
+                  onPress={(): void => void handleRegenerate()}
                 >
                   Regenerate code
                 </Button>
@@ -135,8 +129,8 @@ export function MyCodeSheet({ visible, onClose }: { visible: boolean; onClose: (
           ) : (
             <Empty message="Your Friend Code is unavailable." />
           )}
-        </ScrollView>
+        </View>
       </View>
-    </Modal>
+    </Sheet>
   );
 }

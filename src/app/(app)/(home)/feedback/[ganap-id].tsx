@@ -1,7 +1,8 @@
+import { confirmAction } from '@/store/confirm.store';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import Animated, { FadeInRight, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
@@ -228,10 +229,14 @@ export default function FeedbackRoute(): ReactElement {
       return;
     }
 
-    Alert.alert('Discard your answers?', 'Your answers will not be saved.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: (): void => leave() },
-    ]);
+    void confirmAction({
+      title: 'Discard your answers?',
+      message: 'Your answers will not be saved.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+    }).then((discard: boolean): void => {
+      if (discard) leave();
+    });
   }, [currentStep, isDirty, isSubmitting, leave]);
 
   useFocusEffect(

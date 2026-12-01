@@ -122,7 +122,9 @@ export function DeleteAccountForm({ trigger = 'button' }: DeleteAccountFormProps
                     </Text>
                     <Text className="mt-md text-body-lg">Signing out alone does not delete your account.</Text>
                   </Card>
-                  <Button onPress={(): void => setStep('confirm')}>Continue</Button>
+                  <Button variant="destructive" onPress={(): void => setStep('confirm')}>
+                    Continue
+                  </Button>
                 </>
               ) : (
                 <FormProvider {...methods}>

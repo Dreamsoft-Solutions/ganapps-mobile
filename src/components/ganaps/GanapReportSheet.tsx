@@ -1,12 +1,12 @@
+import { Sheet, SheetTextInput } from '@/components/common/Sheet';
 import { X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, View } from 'react-native';
 import { Button } from '@/components/common/Button';
 import { IconButton } from '@/components/common/IconButton';
 import { Text } from '@/components/common/Text';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { showToast } from '@/store/toast.store';
 import type { GanapReportReason, GanapReportReceipt, ReportGanapInput } from '@/types/ganap.types';
@@ -44,7 +44,6 @@ export function GanapReportSheet({
   onClose,
   onSubmit,
 }: GanapReportSheetProps): ReactElement | null {
-  const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
   const [reason, setReason] = useState<GanapReportReason | null>(null);
   const [details, setDetails] = useState<string>('');
@@ -82,92 +81,81 @@ export function GanapReportSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close} accessibilityViewIsModal>
-      <View className="flex-1 justify-end bg-black/40">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? Spacing.md : 0}
-          className="max-h-[92%] rounded-t-xl bg-popover"
+    <Sheet visible={visible} onClose={close} locked={isSubmitting} scroll accessibilityLabel="Report this event">
+      <View className="px-md">
+        <View className="mb-md flex-row items-center justify-between">
+          <Text className="flex-1 font-allo-bold text-headline-sm" accessibilityRole="header">
+            Report this event
+          </Text>
+          <IconButton accessibilityLabel="Close report" onPress={close} disabled={isSubmitting}>
+            <X size={20} color={Colors[theme].foreground} />
+          </IconButton>
+        </View>
+        <Text className="mb-xs text-body-md text-muted-foreground" numberOfLines={2}>
+          {ganapTitle}
+        </Text>
+        <Text className="mb-md text-body-md text-muted-foreground">
+          Choose a reason. The Ganapps team will review your report.
+        </Text>
+        <View accessibilityRole="radiogroup">
+          {GANAP_REPORT_REASONS.map(
+            ({ value, label }): ReactElement => (
+              <Pressable
+                key={value}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: reason === value }}
+                disabled={isSubmitting}
+                onPress={(): void => setReason(value)}
+                className={`mb-sm min-h-touch justify-center rounded-lg border px-md py-sm ${reason === value ? 'border-primary bg-muted' : 'border-border bg-background'}`}
+              >
+                <Text className="text-body-md">{label}</Text>
+              </Pressable>
+            ),
+          )}
+        </View>
+        <View className="mb-md">
+          <Text nativeID="ganap-report-details-label" className="mb-xs font-allo-semibold text-label-md">
+            Details (optional)
+          </Text>
+          <SheetTextInput
+            accessibilityLabel="Details (optional)"
+            aria-labelledby="ganap-report-details-label"
+            multiline
+            editable={!isSubmitting}
+            maxLength={MAX_GANAP_REPORT_DETAILS_LENGTH}
+            value={details}
+            onChangeText={(value: string): void => setDetails(limitGanapReportDetails(value))}
+            placeholder="What's wrong with this event?"
+            placeholderTextColor={Colors[theme]['muted-foreground']}
+            textAlignVertical="top"
+            className="min-h-24 rounded-lg border border-input bg-background px-md py-sm text-body-md text-foreground"
+          />
+          <Text className="mt-xs text-right text-label-sm text-muted-foreground">
+            {Array.from(details).length}/{MAX_GANAP_REPORT_DETAILS_LENGTH.toLocaleString()}
+          </Text>
+        </View>
+        {error && (
+          <View className="mb-md rounded-lg border border-destructive bg-background p-sm">
+            <Text accessibilityLiveRegion="polite" className="text-body-md text-destructive">
+              {getGanapReportErrorMessage(error)}
+            </Text>
+          </View>
+        )}
+        <Button
+          disabled={!reason || isSubmitting}
+          loading={isSubmitting}
+          accessibilityHint="Sends this report to the Ganapps team for review"
+          onPress={submit}
         >
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ padding: Spacing.md, paddingBottom: insets.bottom + Spacing.md }}
-          >
-            <View className="mb-md flex-row items-center justify-between">
-              <Text className="flex-1 font-allo-bold text-headline-sm" accessibilityRole="header">
-                Report this event
-              </Text>
-              <IconButton accessibilityLabel="Close report" onPress={close} disabled={isSubmitting}>
-                <X size={20} color={Colors[theme].foreground} />
-              </IconButton>
-            </View>
-            <Text className="mb-xs text-body-md text-muted-foreground" numberOfLines={2}>
-              {ganapTitle}
-            </Text>
-            <Text className="mb-md text-body-md text-muted-foreground">
-              Choose a reason. The Ganapps team will review your report.
-            </Text>
-            <View accessibilityRole="radiogroup">
-              {GANAP_REPORT_REASONS.map(
-                ({ value, label }): ReactElement => (
-                  <Pressable
-                    key={value}
-                    accessibilityRole="radio"
-                    accessibilityLabel={label}
-                    accessibilityState={{ selected: reason === value }}
-                    disabled={isSubmitting}
-                    onPress={(): void => setReason(value)}
-                    className={`mb-sm min-h-touch justify-center rounded-lg border px-md py-sm ${reason === value ? 'border-primary bg-muted' : 'border-border bg-background'}`}
-                  >
-                    <Text className="text-body-md">{label}</Text>
-                  </Pressable>
-                ),
-              )}
-            </View>
-            <View className="mb-md">
-              <Text nativeID="ganap-report-details-label" className="mb-xs font-allo-semibold text-label-md">
-                Details (optional)
-              </Text>
-              <TextInput
-                accessibilityLabel="Details (optional)"
-                aria-labelledby="ganap-report-details-label"
-                multiline
-                editable={!isSubmitting}
-                maxLength={MAX_GANAP_REPORT_DETAILS_LENGTH}
-                value={details}
-                onChangeText={(value: string): void => setDetails(limitGanapReportDetails(value))}
-                placeholder="What's wrong with this event?"
-                placeholderTextColor={Colors[theme]['muted-foreground']}
-                textAlignVertical="top"
-                className="min-h-24 rounded-lg border border-input bg-background px-md py-sm text-body-md text-foreground"
-              />
-              <Text className="mt-xs text-right text-label-sm text-muted-foreground">
-                {Array.from(details).length}/{MAX_GANAP_REPORT_DETAILS_LENGTH.toLocaleString()}
-              </Text>
-            </View>
-            {error && (
-              <View className="mb-md rounded-lg border border-destructive bg-background p-sm">
-                <Text accessibilityLiveRegion="polite" className="text-body-md text-destructive">
-                  {getGanapReportErrorMessage(error)}
-                </Text>
-              </View>
-            )}
-            <Button
-              disabled={!reason || isSubmitting}
-              loading={isSubmitting}
-              accessibilityHint="Sends this report to the Ganapps team for review"
-              onPress={submit}
-            >
-              Submit report
-            </Button>
-            <View className="mt-sm">
-              <Button variant="outline" disabled={isSubmitting} onPress={close}>
-                Cancel
-              </Button>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          Submit report
+        </Button>
+        <View className="mt-sm">
+          <Button variant="outline" disabled={isSubmitting} onPress={close}>
+            Cancel
+          </Button>
+        </View>
       </View>
-    </Modal>
+    </Sheet>
   );
 }

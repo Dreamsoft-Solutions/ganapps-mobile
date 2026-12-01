@@ -102,6 +102,7 @@ export function EditProfileForm({ user }: EditProfileFormProps): ReactElement {
         await updateProfileMutation.mutateAsync(formData);
       }
 
+      showToast('success', 'Profile saved');
       router.replace(Routes.app.profile);
     },
     [isPreparingAvatar, localAvatar, router, updateProfileMutation],

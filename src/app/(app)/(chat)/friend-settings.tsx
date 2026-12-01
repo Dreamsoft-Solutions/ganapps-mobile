@@ -1,6 +1,7 @@
+import { showToast } from '@/store/toast.store';
 import { useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
-import { Alert, ScrollView, Switch, View } from 'react-native';
+import { ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FriendSettingsUpdate } from '@/api/endpoints/friends';
 import { Card } from '@/components/common/Card';
@@ -65,7 +66,11 @@ export default function FriendSettingsScreen(): ReactElement {
   const update = (input: FriendSettingsUpdate): void => {
     void mutation.mutateAsync(input).catch((error: unknown): void => {
       const normalized: Error = error instanceof Error ? error : new Error('Unable to update privacy settings.');
-      Alert.alert('Privacy settings', getFriendErrorMessage(normalized, 'Unable to update privacy settings.'));
+      showToast(
+        'error',
+        'Privacy settings not saved',
+        getFriendErrorMessage(normalized, 'Unable to update privacy settings.'),
+      );
     });
   };
 
