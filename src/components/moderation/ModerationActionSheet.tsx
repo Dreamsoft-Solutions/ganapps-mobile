@@ -56,7 +56,12 @@ export interface ModerationActionSheetProps {
   onBlock?: (userId: string) => Promise<void>;
   /** Performs the sender-owned unsend after the in-app confirmation. */
   onUnsend?: () => void | Promise<void>;
+  /** Opens straight on one action's step, when a message menu already chose it. Defaults to the action list. */
+  initialStep?: ModerationSheetEntry;
 }
+
+/** Steps a caller can open the sheet on. */
+export type ModerationSheetEntry = 'actions' | 'reasons' | 'block-confirm' | 'unsend-confirm';
 
 type SheetStep = 'actions' | 'reasons' | 'report-confirm' | 'block-confirm' | 'block-success' | 'unsend-confirm';
 
@@ -133,6 +138,7 @@ export function ModerationActionSheet({
   onReport,
   onBlock,
   onUnsend,
+  initialStep = 'actions',
 }: ModerationActionSheetProps): ReactElement | null {
   const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
@@ -144,18 +150,24 @@ export function ModerationActionSheet({
 
   useEffect((): void => {
     if (!visible) return;
-    setStep('actions');
+    setStep(initialStep);
     setReason(null);
     setDetails('');
     setError(null);
     setIsSubmitting(false);
-  }, [visible]);
+  }, [visible, initialStep]);
 
   if (!visible || !target) return null;
 
   const close = (): void => {
     if (isSubmitting) return;
     onClose();
+  };
+
+  /** Cancel returns to the action list, or closes when a message menu opened the sheet on this step. */
+  const cancelStep = (): void => {
+    if (initialStep === 'actions') setStep('actions');
+    else close();
   };
 
   const submitReport = async (): Promise<void> => {
@@ -382,7 +394,7 @@ export function ModerationActionSheet({
           Unsend for everyone
         </Button>
         <View className="mt-sm">
-          <Button variant="outline" disabled={isSubmitting} onPress={(): void => setStep('actions')}>
+          <Button variant="outline" disabled={isSubmitting} onPress={cancelStep}>
             Cancel
           </Button>
         </View>
@@ -410,7 +422,7 @@ export function ModerationActionSheet({
           Block user
         </Button>
         <View className="mt-sm">
-          <Button variant="outline" disabled={isSubmitting} onPress={(): void => setStep('actions')}>
+          <Button variant="outline" disabled={isSubmitting} onPress={cancelStep}>
             Cancel
           </Button>
         </View>

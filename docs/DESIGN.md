@@ -817,6 +817,41 @@ requests stay one chip away. It is an Operate screen.
   of the last message and the unread count. Unread rows set the name bold and the preview in `foreground`.
   The list skips the chats the carousel shows.
 
+### Chat threads
+
+The Event Chat and Direct Chat threads (`(chat)/event-chat/[ganap-id]`, `(chat)/direct-chat/[conversation-id]`,
+`EventChatThreadView`, `DirectChatThreadView`) are Read screens: solid bubbles on solid ground for long
+runs of text, with glass only on what floats (owner's pick of the "Island" prototype, hub #318; the variants
+are on `prototype/ds-314-chat-thread-variants`). The pieces live in `components/chat/ChatThreadParts.tsx`.
+
+- **Header (`ChatThreadHeader`):** Back as a regular-glass circle, then the conversation as a strong-glass
+  pill (the event photo or the friend's picture, the name, "Event Chat" or `@username`, a chevron) that
+  opens Ganap detail or the friend's profile. Both float over the thread; a fade from `background` under
+  them keeps messages from showing through. While Direct Chat saves the read position, a quiet spinner takes
+  the chevron's place.
+- **Bubbles:** body text in `body-lg`, yours on `primary` with `primary-foreground` on the right, others on
+  `card` with `shadow-sm` on the left, at most 82% wide. Messages from one sender within five minutes form a
+  run (`getChatMessageRun`): 3dp apart, and the corners on the sender's side tighten from 22 to 6 inside the
+  run. An unsent message is an outlined italic placeholder.
+- **Names and times:** Event Chat opens each run from someone else with their avatar, name and time; your
+  runs end with the time. Direct Chat ends every run with its time, and your latest message with
+  "· Seen" once your friend read it. Date breaks are a `muted` pill.
+- **Long press (`MessageFocusMenu`):** a medium haptic, the thread dims behind `scrim`, the bubble stays lit
+  at its place, the five reactions grow from its side above it and the actions sit under it (or above it,
+  when there is no room below): Report message and Block user on someone else's message, Unsend on your own
+  while it can still be unsent, all `destructive`. Both grow from 90% at the bubble's corner over 180ms. Each
+  action opens the moderation sheet straight on its step (`initialStep`), and Cancel there closes it. Screen
+  readers get the same menu as the bubble's custom action.
+- **Reactions:** only the ones people used, as glyph-and-count pills under the bubble (`muted`; yours
+  outlined in `primary-text`). Tapping yours removes it.
+- **Composer (`ChatComposer`):** three floating pieces on the island lift and inset, as the tab bar island
+  floats: Add image (regular glass, hidden while text is typed), the field (strong glass, "Write a
+  message") and Send (the `tint` layer once there is something to send, with a light haptic). A chosen
+  photo previews above them. The dock rides on the keyboard.
+- **Notices:** a failed send is a solid error card above the composer (what did not send, Discard, Retry);
+  read-only takes the composer's place in the same island with a lock; Reconnecting is a `warning` pill
+  under the header.
+
 ### Profile
 
 The Profile tab (`(profile)/profile.tsx`) and the profile other Users see (`(chat)/friend-profile/[user-id]`,
@@ -847,6 +882,9 @@ Profile banner instead, which is dark in both themes.
 - **Header (`CoverHeader`):** Back, then Share, Like and Save as regular-glass circles. Once the photo
   scrolls away the Bar comes in with the title. While the full-screen Share sheet is open the status bar
   follows the theme. Report stays in the action bar.
+- **Action bar (`EventActionBar`):** a strong-glass island card (`rim-lg`, island lift, radius `2xl`) on the
+  island inset above the bottom edge, holding the status line, the primary and secondary buttons and Report
+  event. It reports its height, and the page scrolls clear of it.
 - **Title block:** the title in `headline-lg` Bold, then the status and the tags in one wrapping row. The
   status is a tonal badge: `info` for Going, Attended and started events, `notice` for Requested, the
   waitlist and an unfinished registration, `warning` for declined, removed and cancelled, `muted` for
@@ -1119,7 +1157,8 @@ controls rest above the Mapbox logo row.
 ### Haptics
 
 Selection, impact (light or medium), and notification (success, warning or error). Haptics are
-never the only signal. `expo-haptics` is not installed yet.
+never the only signal. Through `expo-haptics`: a medium impact opens the chat message menu, a selection
+tick picks or removes a reaction, and a light impact sends a message.
 
 ### Motion
 
@@ -1141,8 +1180,8 @@ With Reduce Motion on, use a 150ms cross-fade: no overshoot and no animated blur
   outline.
 - Swipe and hold gestures have VoiceOver custom actions.
 
-**Not built yet.** `SwipeRow` and `ContextMenu` are not in the repo. The chat's
-`MessageReactionBar` and `MessageReactionOverlay` and the `Toast` and `ToastHost` exist.
+**Not built yet.** `SwipeRow` and a general `ContextMenu` are not in the repo. The chat's long-press
+`MessageFocusMenu` and the `Toast` and `ToastHost` exist.
 
 ## Dark mode
 

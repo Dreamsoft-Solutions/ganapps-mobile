@@ -1,7 +1,11 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactElement, useCallback, useEffect, useState } from 'react';
 import { DirectChatThreadView } from '@/components/chat/DirectChatThreadView';
-import { ModerationActionSheet, type ModerationActionTarget } from '@/components/moderation/ModerationActionSheet';
+import {
+  ModerationActionSheet,
+  type ModerationActionTarget,
+  type ModerationSheetEntry,
+} from '@/components/moderation/ModerationActionSheet';
 import { Routes } from '@/constants/routes';
 import { useMessageReactionMutation, useUnsendMessageMutation } from '@/hooks/mutations/useChatEngagementMutation';
 import { useBlockUserMutation, useCreateReportMutation } from '@/hooks/mutations/useModerationMutation';
@@ -97,6 +101,7 @@ export default function DirectChatThreadScreen(): ReactElement {
   const [reactionPendingMessageId, setReactionPendingMessageId] = useState<string | null>(null);
   const [moderationTarget, setModerationTarget] = useState<ModerationActionTarget | null>(null);
   const [moderationMessage, setModerationMessage] = useState<ChatMessage | null>(null);
+  const [moderationEntry, setModerationEntry] = useState<ModerationSheetEntry>('actions');
 
   useFocusEffect(
     useCallback((): (() => void) => {
@@ -112,7 +117,8 @@ export default function DirectChatThreadScreen(): ReactElement {
   }, [fetchNextPage, fetchStatus, focused, hasNextPage, isResolving]);
 
   const openMessageActions = useCallback(
-    (message: ChatMessage): void => {
+    (message: ChatMessage, entry: ModerationSheetEntry): void => {
+      setModerationEntry(entry);
       setModerationMessage(message);
       setModerationTarget({
         type: 'MESSAGE',
@@ -207,6 +213,9 @@ export default function DirectChatThreadScreen(): ReactElement {
         hasNextPage={chat.hasNextPage}
         isFetchingNextPage={chat.isFetchingNextPage}
         onBack={onBack}
+        onOpenFriend={
+          chat.friend ? (): void => router.push(Routes.friendProfile(chat.friend?.userId ?? '')) : undefined
+        }
         onRetry={async (): Promise<void> => {
           await Promise.all([chat.refetch(), refetchSummaries()]);
         }}
@@ -233,6 +242,7 @@ export default function DirectChatThreadScreen(): ReactElement {
       <ModerationActionSheet
         visible={moderationTarget !== null}
         target={moderationTarget}
+        initialStep={moderationEntry}
         onClose={closeModeration}
         onReport={submitReport}
         onBlock={blockUser}
