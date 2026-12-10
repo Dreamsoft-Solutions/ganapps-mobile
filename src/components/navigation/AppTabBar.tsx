@@ -181,6 +181,17 @@ function useLens(index: number, step: number): ReturnType<typeof useAnimatedStyl
 }
 
 /**
+ * How far the island's bottom edge sits above the screen's bottom edge: on the safe-area edge, which already
+ * clears the home indicator and gesture bar, or `island-inset` up where there is no inset.
+ *
+ * @param bottomInset - The bottom safe-area inset.
+ * @returns Distance in dp from the screen's bottom edge to the island's bottom edge.
+ */
+function getTabBarIslandBottom(bottomInset: number): number {
+  return Math.max(bottomInset, Spacing['island-inset']);
+}
+
+/**
  * Where the top of the floating island sits, measured up from the bottom of the screen. Anything
  * floating at the bottom of a screen under the tab bar (map controls, the feed sheet) rests above it.
  *
@@ -188,7 +199,7 @@ function useLens(index: number, step: number): ReturnType<typeof useAnimatedStyl
  * @returns Distance in dp from the screen's bottom edge to the island's top edge.
  */
 export function getTabBarIslandTop(bottomInset: number): number {
-  return bottomInset + Spacing['island-inset'] + ISLAND_HEIGHT;
+  return getTabBarIslandBottom(bottomInset) + ISLAND_HEIGHT;
 }
 
 /** Props for {@link AppTabBar}. */
@@ -277,7 +288,7 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
           bottom: 0,
           zIndex: 10,
           paddingHorizontal: Spacing['margin-mobile'],
-          paddingBottom: insets.bottom + Spacing['island-inset'],
+          paddingBottom: getTabBarIslandBottom(insets.bottom),
           alignItems: 'center',
           gap: Spacing.xs,
         },
