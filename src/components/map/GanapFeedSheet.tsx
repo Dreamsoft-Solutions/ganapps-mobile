@@ -134,7 +134,7 @@ function FeedSheetHeader({ title, mode, onZoomIn, onClose }: FeedSheetHeaderProp
 }
 
 /**
- * The sheet's surface: Solid glass with the large rim, rounded at the top only. The sheet runs to
+ * The sheet's surface: Solid glass, rounded at the top only. The sheet runs to
  * the screen's bottom edge under the tab bar island, so its bottom corners stay square.
  *
  * @param props - The library's absolute-fill style and pointer events
@@ -144,7 +144,6 @@ function FeedSheetBackground({ style, pointerEvents }: BottomSheetBackgroundProp
   return (
     <Glass
       variant="solid"
-      rim="lg"
       radius={BorderRadius.xl}
       pointerEvents={pointerEvents}
       style={[style, { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }]}

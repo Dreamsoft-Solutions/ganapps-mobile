@@ -267,7 +267,6 @@ export function Button({
       return (
         <Glass
           variant={GLASS_VARIANTS[resolvedVariant as keyof typeof GLASS_VARIANTS]}
-          rim="md"
           radius={BorderRadius.full}
           pressed={pressed}
           className={layoutClassName}

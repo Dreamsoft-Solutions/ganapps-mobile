@@ -1,7 +1,7 @@
 import { LucideProvider } from 'lucide-react-native';
 import type { ReactElement, ReactNode } from 'react';
 import { Capsule } from '@/components/common/Capsule';
-import { Glass, type RimWidth } from '@/components/common/Glass';
+import { Glass } from '@/components/common/Glass';
 import { PressableScale, type PressableScaleState } from '@/components/common/PressableScale';
 import { Colors } from '@/constants/theme';
 import type { TouchTarget } from '@/constants/touch-target';
@@ -39,9 +39,6 @@ export const iconButtonSizeStyles: Record<IconButtonSize, IconButtonSizeStyle> =
   sm: { className: 'w-8 h-8', target: { sizePx: 28, hitSlop: 10 } },
   md: { className: 'w-touch h-touch', target: { sizePx: 48, hitSlop: 0 } },
 };
-
-/** Rim width per size: the small button gets the hairline so the ring does not crowd the icon. */
-const rimBySize: Record<IconButtonSize, RimWidth> = { sm: 'hair', md: 'md' };
 
 /** Layout the material receives: it fills the pressable and centres the icon. */
 const MATERIAL_CLASSES = 'flex-1 items-center justify-center';
@@ -88,7 +85,6 @@ export function IconButton({
   const theme = useResolvedTheme();
 
   const iconColor = Colors[theme][selected ? 'primary-text' : 'foreground'];
-  const rim = rimBySize[size];
 
   return (
     <PressableScale
@@ -111,12 +107,7 @@ export function IconButton({
             {icon}
           </Capsule>
         ) : (
-          <Glass
-            variant={variant === 'glass' ? 'regular' : 'strong'}
-            rim={rim}
-            pressed={pressed}
-            className={MATERIAL_CLASSES}
-          >
+          <Glass variant={variant === 'glass' ? 'regular' : 'strong'} pressed={pressed} className={MATERIAL_CLASSES}>
             {icon}
           </Glass>
         );

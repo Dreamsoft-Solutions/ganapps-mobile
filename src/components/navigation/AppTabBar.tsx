@@ -287,7 +287,6 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
       <ConnectionBanner />
       <Glass
         variant="regular"
-        rim="lg"
         lift="island"
         accessibilityRole="tablist"
         onLayout={handleIslandLayout}

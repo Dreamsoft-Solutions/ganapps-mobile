@@ -10,7 +10,6 @@ import {
   Path,
   RadialGradient,
   Rect,
-  RoundedRect,
   Shader,
   Skia,
   type SkImage,
@@ -21,11 +20,11 @@ import {
 import { type ReactElement, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { Colors, Rim, Shadows } from '@/constants/theme';
+import { Colors, Shadows } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { splitShadowLayers } from '@/utils/box-shadow';
 import { type GlassRecipe, type GradientStop, glassRecipe, type RadialLayer } from '@/utils/glass-recipe';
-import type { GlassLift, RimWidth } from './Glass';
+import type { GlassLift } from './Glass';
 
 /** What the material refracts: a captured image and where the material sits inside it, in dp. */
 export interface GlassBackdropImage {
@@ -47,7 +46,6 @@ interface InsetShadowPath {
 /** Everything {@link GlassMaterial} draws, computed once per size, theme and state. */
 interface MaterialLayers {
   body: BodyRect;
-  rim: SkiaStops & { line: [Vector, Vector] };
   tint: SkiaStops & { line: [Vector, Vector] };
   sweep: SkiaRadial;
   mintReturn: SkiaRadial;
@@ -61,7 +59,6 @@ export interface GlassMaterialProps {
   height: number;
   /** Outer corner radius in dp. */
   radius: number;
-  rim?: RimWidth;
   /** `'strong'` dims the top-left sweep, as in `Glass`. */
   variant?: 'regular' | 'strong';
   lift?: Exclude<GlassLift, 'none'>;
@@ -150,7 +147,7 @@ function cssGradientLine(degrees: number, width: number, height: number, origin:
   return [vec(cx - dx * half, cy - dy * half), vec(cx + dx * half, cy + dy * half)];
 }
 
-/** The body inside the rim ring, in dp. */
+/** The body: the whole pane, in dp. */
 interface BodyRect {
   x: number;
   y: number;
@@ -230,7 +227,7 @@ function insetShadowPath(body: BodyRect, shadow: InsetShadow): SkPath {
 }
 
 /**
- * Draws the Ganapps Glass material in Skia: the same rim ring, tint, sweep, mint return and inset bevel as
+ * Draws the Ganapps Glass material in Skia: the same tint, sweep, mint return and inset bevel as
  * `Glass`, with a captured backdrop refracted under `glass-fill` (or `glass-fill-strong`) in place of the opaque fill.
  *
  * Fills its parent; the parent owns layout, the outset (drop) shadow and the content on top.
@@ -248,7 +245,6 @@ export function GlassMaterial({
   width,
   height,
   radius,
-  rim = 'md',
   variant = 'regular',
   lift = 'glass',
   pressed = false,
@@ -260,19 +256,11 @@ export function GlassMaterial({
   const corner: number = Math.min(radius, width / 2, height / 2);
 
   const layers = useMemo((): MaterialLayers => {
-    const inset: number = Rim[rim];
-    const body: BodyRect = {
-      x: inset,
-      y: inset,
-      w: width - inset * 2,
-      h: height - inset * 2,
-      r: Math.max(corner - inset, 0),
-    };
+    const body: BodyRect = { x: 0, y: 0, w: width, h: height, r: corner };
     const recipe: GlassRecipe = glassRecipe(theme, variant === 'regular');
     const shadows: InsetShadow[] = parseInsetShadows(Shadows[theme][pressed ? 'bezel-pressed' : lift]);
     return {
       body,
-      rim: { line: cssGradientLine(recipe.rim.angle, width, height, vec(0, 0)), ...skiaStops(recipe.rim.stops) },
       tint: {
         line: cssGradientLine(recipe.tint.angle, body.w, body.h, vec(body.x, body.y)),
         ...skiaStops(recipe.tint.stops),
@@ -284,21 +272,13 @@ export function GlassMaterial({
       ),
       bodyClip: Skia.RRectXY(Skia.XYWHRect(body.x, body.y, body.w, body.h), body.r, body.r),
     };
-  }, [theme, rim, width, height, corner, pressed, lift, variant]);
+  }, [theme, width, height, corner, pressed, lift, variant]);
 
   const colors = Colors[theme];
-  const { body, rim: rimRing, tint, sweep, mintReturn, shadowPaths, bodyClip } = layers;
+  const { body, tint, sweep, mintReturn, shadowPaths, bodyClip } = layers;
 
   return (
     <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-      <RoundedRect x={0} y={0} width={width} height={height} r={corner}>
-        <LinearGradient
-          start={rimRing.line[0]}
-          end={rimRing.line[1]}
-          colors={rimRing.colors}
-          positions={rimRing.positions}
-        />
-      </RoundedRect>
       <Group clip={bodyClip}>
         {backdrop !== null && REFRACT !== null ? (
           <Group

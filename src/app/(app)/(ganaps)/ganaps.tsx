@@ -42,7 +42,7 @@ export default function GanapsScreen(): ReactElement {
     <View className="flex-1 bg-background">
       <ScreenHeader title="My events" centered scrolled={scrolled}>
         <View className="px-md pb-sm">
-          <Glass variant="strong" rim="sm" className="h-touch flex-row items-center pl-md pr-xs">
+          <Glass variant="strong" className="h-touch flex-row items-center pl-md pr-xs">
             <Search size={18} color={muted} />
             <TextInput
               value={search}

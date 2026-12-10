@@ -87,7 +87,7 @@ function ResultBadge({ tone, icon: Icon, label }: ResultBadgeProps): ReactElemen
 /** The strong glass panel the instructions and results sit on, over the camera. */
 function GlassPanel({ children }: { children: ReactNode }): ReactElement {
   return (
-    <Glass variant="strong" rim="lg" lift="island" radius={BorderRadius['2xl']}>
+    <Glass variant="strong" lift="island" radius={BorderRadius['2xl']}>
       <View className="gap-sm p-lg">{children}</View>
     </Glass>
   );
@@ -249,7 +249,7 @@ export function AttendanceScanView({
         >
           <ArrowLeft size={20} />
         </IconButton>
-        <Glass variant="strong" rim="md" radius={BorderRadius.full}>
+        <Glass variant="strong" radius={BorderRadius.full}>
           <Text className="px-md py-sm font-allo-semibold text-body-lg text-foreground" accessibilityRole="header">
             Record attendance
           </Text>

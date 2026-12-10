@@ -163,7 +163,7 @@ function EventChatCard({
 
   return (
     <View style={{ width }}>
-      <Glass variant="strong" rim="md" radius={BorderRadius.xl} image={cover} pressed={pressed}>
+      <Glass variant="strong" radius={BorderRadius.xl} image={cover} pressed={pressed}>
         <Pressable
           onPress={onOpen}
           onPressIn={(): void => setPressed(true)}

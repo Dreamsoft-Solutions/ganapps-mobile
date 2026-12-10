@@ -27,8 +27,6 @@ export interface RadialLayer {
 
 /** Every gradient the Glass material draws, shared by the Solid tier (CSS) and the live tier (Skia). */
 export interface GlassRecipe {
-  /** The rim ring around the body. */
-  rim: LinearLayer;
   /** The ice-to-mint wash over the body. */
   tint: LinearLayer;
   /** The specular sweep falling on the top-left. */
@@ -43,21 +41,12 @@ export interface GlassRecipe {
  *
  * @param theme - The theme in effect.
  * @param fullSweep - `true` for `regular` glass; denser panes dim the sweep to 45%.
- * @returns The rim, tint, sweep and mint return.
+ * @returns The tint, sweep and mint return.
  */
 export function glassRecipe(theme: 'light' | 'dark', fullSweep: boolean): GlassRecipe {
   const colors = Colors[theme];
   const specular: string = fullSweep ? colors['glass-highlight'] : mix(colors['glass-highlight'], 45);
   return {
-    rim: {
-      angle: 145,
-      stops: [
-        { color: mix(colors['glass-ice'], 90), at: 0 },
-        { color: colors['glass-rim'], at: 0.26 },
-        { color: theme === 'light' ? mix(colors['glass-ice'], 55) : mix(colors.mint, 16), at: 0.62 },
-        { color: theme === 'light' ? mix(colors['glass-ice'], 35) : mix(colors.mint, 72), at: 1 },
-      ],
-    },
     tint: {
       angle: 140,
       stops: [

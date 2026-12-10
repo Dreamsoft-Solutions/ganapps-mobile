@@ -20,7 +20,7 @@ interface EventActionBarProps {
 
 /**
  * Floating action surface for registration and Event Hub entry decisions, on the Island layer: a
- * strong-glass card (`rim-lg`, island lift, radius `2xl`) on the island inset above the bottom edge, as
+ * strong-glass card (island lift, radius `2xl`) on the island inset above the bottom edge, as
  * the tab bar island is. The tab bar hides on Ganap screens, so the bar pads itself by the bottom
  * safe-area inset. Off the map, Glass draws its Solid tier, so the page never shows through behind words.
  *
@@ -53,7 +53,6 @@ export function EventActionBar({
       <Glass
         variant="strong"
         lift="island"
-        rim="lg"
         radius={BorderRadius['2xl']}
         className="w-full max-w-3xl self-center px-md pt-md"
         style={{ paddingBottom: Spacing.xs }}

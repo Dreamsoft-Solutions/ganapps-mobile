@@ -4,7 +4,7 @@ import { type ReactElement, useLayoutEffect, useMemo, useRef, useState } from 'r
 import { type LayoutChangeEvent, Platform, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native';
 import type { SkImage } from 'react-native-skia';
 
-import { BorderRadius, Colors, Rim, Shadows } from '@/constants/theme';
+import { BorderRadius, Colors, Shadows } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { splitShadowLayers } from '@/utils/box-shadow';
 import { type GlassRecipe, glassRecipe, linearCss, radialCss } from '@/utils/glass-recipe';
@@ -23,16 +23,11 @@ export type GlassVariant = 'regular' | 'strong' | 'tint' | 'solid';
 /** How far the pane stands off the page: a control, a floating island, or the full-width bar. */
 export type GlassLift = 'glass' | 'island' | 'none';
 
-/** Rim ring width by surface size, a key of `Rim`. */
-export type RimWidth = keyof typeof Rim;
-
 /** Props for {@link Glass}. Layout classes from the caller land on the outer view. */
 export interface GlassProps extends ViewProps {
   /** Recipe to draw. Defaults to `'regular'`. */
   variant?: GlassVariant;
-  /** Rim ring width. Defaults to `'md'`. */
-  rim?: RimWidth;
-  /** Elevation. `'none'` is the full-width bar: no rim, no radius, no shadow. Defaults to `'glass'`. */
+  /** Elevation. `'none'` is the full-width bar: no radius and no shadow. Defaults to `'glass'`. */
   lift?: GlassLift;
   /** Corner radius in dp. Defaults to `BorderRadius.full`. */
   radius?: number;
@@ -79,29 +74,28 @@ function joinShadow(layers: readonly string[]): string | undefined {
 }
 
 /**
- * Draws the Ganapps Glass material: a rim ring (the outer view's gradient) around a body that carries
- * the fill, the tint, the top-left sweep and the mint return, with the active shadow split across the
- * two. Outset layers go on the outer view, inset layers on the body, so the inset ones are not hidden
- * by the rim. The body is the first child and ignores touches.
+ * Draws the Ganapps Glass material: a body that carries the fill, the tint, the top-left sweep and the
+ * mint return, with the active shadow split between it and the outer view: outset layers (the drop) on the
+ * outer view, inset layers (the bevel and its inner light) on the body. There is no rim ring: next to the
+ * body's inner light any separate band read as an outline. The body is the first child and ignores touches.
  *
  * Inside a `GlassBackdrop` with a capture, a `regular` or `strong` pane that is not the flat bar draws the Skia
- * tier instead: `GlassMaterial` refracts its slice of the captured backdrop under the same rim and bevel. It
+ * tier instead: `GlassMaterial` refracts its slice of the captured backdrop under the same bevel. It
  * re-measures its place on every capture and on `remeasure()`, from an absolute layer inside any border, so a
  * bordered pane's shape is not clipped. With an `image`, it refracts that photo, blurred, instead: no capture,
  * no measuring, so it holds still in a scrolling list. Everywhere else it draws the Solid tier.
  * Liquid Glass on iOS 26 (ganapps-home#280) slots in here too.
  *
  * @example
- * <Glass variant="strong" rim="md" className="min-h-touch flex-row items-center justify-center px-lg">
+ * <Glass variant="strong" className="min-h-touch flex-row items-center justify-center px-lg">
  *   <Text>Label</Text>
  * </Glass>
  *
- * @param props - Recipe, rim, lift, radius and press state, plus view props and content.
+ * @param props - Recipe, lift, radius and press state, plus view props and content.
  * @returns The glass pane with its content.
  */
 export function Glass({
   variant = 'regular',
-  rim = 'md',
   lift = 'glass',
   radius = BorderRadius.full,
   pressed = false,
@@ -152,20 +146,16 @@ export function Glass({
   const skia: boolean = source !== null;
 
   const material = useMemo((): ViewStyle => {
-    const rimGradient: string = linearCss(glassRecipe(theme, variant === 'regular').rim);
     const shadow = flat ? [] : splitShadowLayers(Shadows[theme][pressed ? 'bezel-pressed' : lift]);
 
     return {
       borderRadius: flat ? 0 : radius,
-      experimental_backgroundImage: flat || skia ? undefined : rimGradient,
-      experimental_backgroundRepeat: 'no-repeat',
       boxShadow: joinShadow(shadow.filter((layer: string): boolean => !layer.startsWith('inset'))),
     };
-  }, [theme, variant, flat, radius, pressed, lift, skia]);
+  }, [theme, flat, radius, pressed, lift]);
 
   const body = useMemo((): ViewStyle => {
     const colors = Colors[theme];
-    const inset = flat ? 0 : Rim[rim];
     const recipe: GlassRecipe = glassRecipe(theme, variant === 'regular');
     const tint: string = linearCss(recipe.tint);
     const sweep: string = radialCss(recipe.sweep);
@@ -174,16 +164,16 @@ export function Glass({
 
     return {
       position: 'absolute',
-      top: inset,
-      right: inset,
-      bottom: inset,
-      left: inset,
-      borderRadius: flat ? 0 : Math.max(radius - Rim[rim], 0),
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      borderRadius: flat ? 0 : radius,
       backgroundColor: variant === 'tint' ? colors.primary : colors['glass-fill-solid'],
       experimental_backgroundImage: (flat ? [mintReturn, tint] : [sweep, mintReturn, tint]).join(', '),
       boxShadow: joinShadow(shadow.filter((layer: string): boolean => layer.startsWith('inset'))),
     };
-  }, [theme, flat, rim, radius, variant, pressed, lift]);
+  }, [theme, flat, radius, variant, pressed, lift]);
 
   const glassVars = useMemo((): ViewStyle => {
     const colors = Colors[theme];
@@ -225,7 +215,6 @@ export function Glass({
               width={source.paneWidth}
               height={source.paneHeight}
               radius={radius}
-              rim={rim}
               variant={variant === 'strong' ? 'strong' : 'regular'}
               lift={lift}
               pressed={pressed}

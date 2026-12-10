@@ -91,7 +91,7 @@ export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElem
       }}
       className="active:opacity-80"
     >
-      <Glass variant="strong" rim="md" radius={BorderRadius.xl} image={cover} className="mb-sm p-md">
+      <Glass variant="strong" radius={BorderRadius.xl} image={cover} className="mb-sm p-md">
         <View className="flex-row gap-sm">
           <View className="h-28 w-28 overflow-hidden rounded-lg bg-muted">
             {ganap.coverImage ? (

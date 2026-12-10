@@ -124,7 +124,7 @@ export function MyEventCard({ ganap, note, onPress, onUnsave, showOrganizer = tr
 
   return (
     <View className="mb-sm">
-      <Glass variant="strong" rim="md" radius={BorderRadius.xl} image={cover} pressed={pressed}>
+      <Glass variant="strong" radius={BorderRadius.xl} image={cover} pressed={pressed}>
         <Pressable
           onPress={onPress}
           onPressIn={(): void => setPressed(true)}
