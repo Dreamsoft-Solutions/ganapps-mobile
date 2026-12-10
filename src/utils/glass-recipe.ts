@@ -54,8 +54,8 @@ export function glassRecipe(theme: 'light' | 'dark', fullSweep: boolean): GlassR
       stops: [
         { color: mix(colors['glass-ice'], 90), at: 0 },
         { color: colors['glass-rim'], at: 0.26 },
-        { color: mix(colors.mint, 16), at: 0.62 },
-        { color: mix(colors.mint, 72), at: 1 },
+        { color: theme === 'light' ? mix(colors['glass-ice'], 55) : mix(colors.mint, 16), at: 0.62 },
+        { color: theme === 'light' ? mix(colors['glass-ice'], 35) : mix(colors.mint, 72), at: 1 },
       ],
     },
     tint: {

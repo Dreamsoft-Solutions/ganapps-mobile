@@ -21,7 +21,7 @@ export interface CapsuleProps extends ViewProps {
 }
 
 /**
- * Draws the Ganapps Capsule: a solid pill lit from above, with a shoulder sheen, a lighter ring and a
+ * Draws the Ganapps Capsule: a solid pill lit from above, with a shoulder sheen, a lighter ring (dark theme only; in light it read as a stray green edge) and a
  * bezel. Light runs from a lightened top edge to a darkened bottom edge of the tone colour. A resting
  * capsule adds a soft glow in its own colour; a pressed one swaps the bezel for the pressed bezel and
  * drops the glow.
@@ -59,9 +59,10 @@ export function Capsule({
       backgroundColor: base,
       experimental_backgroundImage: `${sheen}, ${light}`,
       experimental_backgroundRepeat: 'no-repeat',
-      boxShadow: pressed
-        ? `${ring}, ${shadows['bezel-pressed']}`
-        : [ring, shadows.bezel, ...(glow ? [lift] : [])].join(', '),
+      boxShadow: [
+        ...(theme === 'dark' ? [ring] : []),
+        ...(pressed ? [shadows['bezel-pressed']] : [shadows.bezel, ...(glow ? [lift] : [])]),
+      ].join(', '),
     };
   }, [theme, tone, radius, pressed, glow]);
 

@@ -8,7 +8,13 @@ import { BorderRadius, Colors, Rim, Shadows } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { splitShadowLayers } from '@/utils/box-shadow';
 import { type GlassRecipe, glassRecipe, linearCss, radialCss } from '@/utils/glass-recipe';
-import { measureInWindow, NoGlassBackdrop, useGlassBackdrop, type WindowRect } from './GlassBackdrop';
+import {
+  measureInWindow,
+  NoGlassBackdrop,
+  useGlassBackdrop,
+  useGlassBackdropControls,
+  type WindowRect,
+} from './GlassBackdrop';
 import { type GlassBackdropImage, GlassMaterial } from './GlassMaterial';
 
 /** Which Glass recipe to draw: the base pane, a denser pane, a green-tinted pane or a flat solid one. */
@@ -45,7 +51,8 @@ const IMAGE_BLUR = 20;
 cssInterop(GlassView, { className: 'style' });
 
 /**
- * iOS 26 draws Apple's own Liquid Glass; the Skia material stays for Android and older iOS.
+ * iOS 26 draws Apple's own Liquid Glass, but only on the map screen (the panes that read its glass backdrop) and
+ * only while live glass is allowed; every other pane, Android and older iOS keep the bevelled material.
  * `GlassView` is registered with `cssInterop` above because NativeWind only maps `className` on components it knows.
  */
 const NATIVE_LIQUID_GLASS: boolean = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
@@ -106,6 +113,7 @@ export function Glass({
   const theme = useResolvedTheme();
   const flat = lift === 'none';
   const backdrop = useGlassBackdrop();
+  const liveGlass: boolean = useGlassBackdropControls()?.enabled === true;
   const layerRef = useRef<View>(null);
   const [placement, setPlacement] = useState<WindowRect | null>(null);
   const [layerSize, setLayerSize] = useState<{ width: number; height: number } | null>(null);
@@ -187,7 +195,7 @@ export function Glass({
       : vars({ '--muted-foreground': colors['on-glass-muted'] });
   }, [theme, variant]);
 
-  if (NATIVE_LIQUID_GLASS && eligible) {
+  if (NATIVE_LIQUID_GLASS && eligible && backdrop !== null && liveGlass) {
     return (
       <GlassView
         {...rest}
