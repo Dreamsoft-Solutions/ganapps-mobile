@@ -1,23 +1,17 @@
 import AntDesign from '@expo/vector-icons/AntDesign';
-import {
-  AppleAuthenticationButton,
-  AppleAuthenticationButtonStyle,
-  AppleAuthenticationButtonType,
-} from 'expo-apple-authentication';
 import type { ReactElement } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Button, buttonSizeTargets } from '@/components/common/Button';
+import { Button } from '@/components/common/Button';
 import { Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { UseSocialSignInResult } from '@/hooks/useSocialSignIn';
 
+/** Brand glyph size, matched to the 18dp the Button gives its own icons on `auth` and `lg`. */
+const BRAND_ICON_SIZE = 18;
+
 /**
  * Google brand icon used in the social sign-in button.
- *
- * Sized to Apple's native logo beside it, which cannot be resized: on the 41pt `auth`
- * Button that logo is about 11pt tall, the label's cap height. The glyph's ink is 85% of
- * its font size, so 13 draws the G at the same height.
  *
  * @returns The Google brand glyph rendered on native and web.
  */
@@ -25,7 +19,7 @@ function GoogleIcon(): ReactElement {
   return (
     <AntDesign
       name="google"
-      size={13}
+      size={BRAND_ICON_SIZE}
       color={Colors[useResolvedTheme()].primary}
       accessibilityLabel="Google logo"
       accessibilityRole="image"
@@ -33,52 +27,20 @@ function GoogleIcon(): ReactElement {
   );
 }
 
-interface AppleSignInButtonProps {
-  theme: 'light' | 'dark';
-  pending: boolean;
-  onPress: () => Promise<void>;
-}
-
 /**
- * Apple's native Continue with Apple button at the `auth` Button size, dimmed while a
- * sign-in is running.
+ * Apple logo for the Apple sign-in button, in the label's colour as Apple's white-style button draws it.
  *
- * Apple sizes the native title from the button's height, so the `auth` height is what makes
- * it match the Google label. The native control accepts touches only inside that 41pt frame
- * and has no `hitSlop`, so the `Pressable` owns the press and extends it to 48dp. The
- * native view is drawn with touches and accessibility off, which keeps one tap to one sign-in.
- *
- * @param props - Resolved theme, pending flag and press handler
- * @returns The native button inside a pressable wrapper
+ * @returns The Apple logo glyph.
  */
-function AppleSignInButton({ theme, pending, onPress }: AppleSignInButtonProps): ReactElement {
-  const target = buttonSizeTargets.auth.target;
-
+function AppleIcon(): ReactElement {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Continue with Apple"
-      accessibilityState={{ disabled: pending, busy: pending }}
-      disabled={pending}
-      hitSlop={target.hitSlop}
-      onPress={onPress}
-      className={pending ? 'opacity-60' : 'active:opacity-70'}
-    >
-      <View
-        collapsable={false}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <AppleAuthenticationButton
-          buttonType={AppleAuthenticationButtonType.CONTINUE}
-          buttonStyle={theme === 'dark' ? AppleAuthenticationButtonStyle.WHITE : AppleAuthenticationButtonStyle.BLACK}
-          cornerRadius={16}
-          style={{ width: '100%', height: target.sizePx }}
-          onPress={(): void => undefined}
-        />
-      </View>
-    </Pressable>
+    <AntDesign
+      name="apple"
+      size={BRAND_ICON_SIZE}
+      color={Colors[useResolvedTheme()].foreground}
+      accessibilityLabel="Apple logo"
+      accessibilityRole="image"
+    />
   );
 }
 
@@ -86,41 +48,62 @@ function AppleSignInButton({ theme, pending, onPress }: AppleSignInButtonProps):
 export interface SocialSignInButtonsProps {
   /** The result of `useSocialSignIn`, which owns the flows and their state. */
   social: UseSocialSignInResult;
+  /** Button height: `auth` beside the sign-in form's fields, `lg` on Welcome. Defaults to `'auth'`. */
+  size?: 'auth' | 'lg';
 }
 
 /**
- * The Continue with Apple button above the Continue with Google button, each shown only when its
- * provider is available. The caller lays them out (they are returned as siblings) and renders
- * `social.error`.
+ * The Apple and Google sign-in buttons side by side, labelled with the provider name and its logo, each
+ * shown only when its provider is available. A lone provider takes the whole row with its full
+ * "Continue with ..." title. Screen readers always hear
+ * "Continue with Apple" and "Continue with Google". The caller renders `social.error`.
  *
- * @param props - The social sign-in state and actions
- * @returns The buttons, or null when no provider is available
+ * Apple's native button only draws its own titles ("Continue with Apple"), so Apple is a Glass button
+ * like Google, matching Apple's white button style (logo and label in the foreground colour).
+ *
+ * @param props - The social sign-in state and actions, and the button height
+ * @returns The row of buttons, or null when no provider is available
  * @example
  * const social = useSocialSignIn(useAuth());
- * <View className="gap-3"><SocialSignInButtons social={social} /></View>
+ * <View className="gap-3"><SocialSignInButtons social={social} size="lg" /></View>
  */
-export function SocialSignInButtons({ social }: SocialSignInButtonsProps): ReactElement | null {
-  const theme = useResolvedTheme();
+export function SocialSignInButtons({ social, size = 'auth' }: SocialSignInButtonsProps): ReactElement | null {
   if (!social.showApple && !social.showGoogle) return null;
+  const shared: boolean = social.showApple && social.showGoogle;
 
   return (
-    <>
+    <View className="flex-row gap-sm">
       {social.showApple && (
-        <AppleSignInButton theme={theme} pending={social.applePending} onPress={social.signInWithApple} />
+        <View className="flex-1">
+          <Button
+            variant="outline"
+            onPress={social.signInWithApple}
+            size={size}
+            leftIcon={<AppleIcon />}
+            loading={social.applePending}
+            disabled={social.applePending}
+            accessibilityLabel="Continue with Apple"
+          >
+            {shared ? 'Apple' : 'Continue with Apple'}
+          </Button>
+        </View>
       )}
 
       {social.showGoogle && (
-        <Button
-          variant="outline"
-          onPress={social.signInWithGoogle}
-          size="auth"
-          leftIcon={<GoogleIcon />}
-          loading={social.googlePending}
-          disabled={social.googlePending}
-        >
-          Continue with Google
-        </Button>
+        <View className="flex-1">
+          <Button
+            variant="outline"
+            onPress={social.signInWithGoogle}
+            size={size}
+            leftIcon={<GoogleIcon />}
+            loading={social.googlePending}
+            disabled={social.googlePending}
+            accessibilityLabel="Continue with Google"
+          >
+            {shared ? 'Google' : 'Continue with Google'}
+          </Button>
+        </View>
       )}
-    </>
+    </View>
   );
 }
