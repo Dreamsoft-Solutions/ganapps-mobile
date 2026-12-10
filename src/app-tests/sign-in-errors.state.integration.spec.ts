@@ -85,20 +85,25 @@ vi.mock('react-native-reanimated', () => ({
   cubicBezier: (): null => null,
   useReducedMotion: (): boolean => false,
 }));
-vi.mock('nativewind', () => ({ vars: (): Record<string, never> => ({}) }));
+vi.mock('nativewind', () => ({ vars: (): Record<string, never> => ({}), cssInterop: (): void => undefined }));
 vi.mock('@/components/common/GlassBackdrop', () => ({
   useGlassBackdrop: (): null => null,
+  useGlassBackdropControls: (): null => null,
+  useLiveGlassEnabled: (): boolean => false,
   measureInWindow: (): null => null,
   NoGlassBackdrop: ({ children }: { children: ReactNode }): ReactNode => children,
 }));
 vi.mock('@/components/common/GlassMaterial', () => ({ GlassMaterial: (): null => null }));
 vi.mock('lucide-react-native', () => ({
   LucideProvider: ({ children }: { children: ReactNode }): ReactElement => createElement(Fragment, null, children),
+  AtSign: (): null => null,
   Circle: (): null => null,
   CircleCheck: (): null => null,
   CircleHelp: (): null => null,
   Eye: (): null => null,
   EyeOff: (): null => null,
+  Lock: (): null => null,
+  Mail: (): null => null,
 }));
 vi.mock('@/hooks/useSocialSignInOptions', () => ({
   useSocialSignInOptions: () => ({ showApple: true, showGoogle: true }),

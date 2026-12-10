@@ -21,6 +21,7 @@ import { Empty } from '@/components/common/Empty';
 import { Glass } from '@/components/common/Glass';
 import { ErrorView } from '@/components/common/Error';
 import { HeaderMenu } from '@/components/common/HeaderMenu';
+import { fieldLook } from '@/components/common/Input';
 import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
@@ -347,6 +348,8 @@ function AddFriendModal({
   const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
   const [code, setCode] = useState<string>(initialCode ?? '');
+  const [codeFocused, setCodeFocused] = useState<boolean>(false);
+  const codeLook = fieldLook(theme, { focused: codeFocused });
   const target: FriendUserSummary | undefined = lookupMutation.data;
   const error: Error | null = lookupMutation.error ?? createRequestMutation.error ?? null;
   const normalizedCode: string = code.trim().replace(/[\s-]/g, '').toUpperCase();
@@ -389,19 +392,26 @@ function AddFriendModal({
               <X size={20} />
             </IconButton>
           </View>
-          <Text className="mb-2 text-label-md text-foreground">Friend Code</Text>
-          <TextInput
-            accessibilityLabel="Friend Code"
-            value={code}
-            onChangeText={setCode}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={14}
-            placeholder="XXXX XXXX XXXX"
-            placeholderTextColor={Colors[theme]['muted-foreground']}
-            className="h-touch rounded-lg border border-input bg-background px-md text-input-md text-foreground"
-          />
-          <Text className="mt-1 text-label-sm text-muted-foreground">12 characters.</Text>
+          <Text className="mb-2 ml-md text-label-md text-foreground">Friend Code</Text>
+          <View
+            className={`min-h-[52px] flex-row items-center rounded-full border px-lg ${codeLook.className}`}
+            style={codeLook.style}
+          >
+            <TextInput
+              accessibilityLabel="Friend Code"
+              value={code}
+              onChangeText={setCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={14}
+              placeholder="XXXX XXXX XXXX"
+              placeholderTextColor={Colors[theme]['muted-foreground']}
+              onFocus={(): void => setCodeFocused(true)}
+              onBlur={(): void => setCodeFocused(false)}
+              className="flex-1 self-stretch text-input-md text-foreground"
+            />
+          </View>
+          <Text className="mt-1 ml-md text-label-sm text-muted-foreground">12 characters.</Text>
           <View className="mt-sm">
             <Button
               variant="outline"

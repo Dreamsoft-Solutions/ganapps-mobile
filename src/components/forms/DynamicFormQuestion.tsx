@@ -4,7 +4,7 @@ import { type ReactElement, useState } from 'react';
 import type { ControllerFieldState, ControllerRenderProps, FieldPath } from 'react-hook-form';
 import { Controller, useFormContext } from 'react-hook-form';
 import { Pressable, TextInput, View } from 'react-native';
-import { carvedField } from '@/components/common/Input';
+import { fieldLook } from '@/components/common/Input';
 import { Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { FormBlock, FormOption, RegistrationFormAnswerValue, RegistrationFormData } from '@/types/ganap.types';
@@ -108,7 +108,7 @@ function renderChoiceOptions(
       {options.map((option: FormOption): ReactElement => {
         const checked: boolean = block.allowMultiple ? selectedIds.includes(option.id) : value === option.id;
         const Icon: LucideIcon = choiceIcon(Boolean(block.allowMultiple), checked);
-        const look = carvedField(theme, { selected: checked });
+        const look = fieldLook(theme, { selected: checked });
 
         return (
           <Pressable
@@ -153,7 +153,7 @@ function renderScaleOptions(
       <View className="flex-row flex-wrap justify-center gap-xs">
         {options.map((option: number): ReactElement => {
           const checked: boolean = value === option;
-          const look = carvedField(theme, { selected: checked });
+          const look = fieldLook(theme, { selected: checked });
 
           return (
             <Pressable
@@ -185,19 +185,19 @@ interface CarvedTextAnswerProps {
 }
 
 /**
- * A text answer on the sign-in field look: carved in, with the focus ring while typing and the error ring on a
- * failed check. Multi-line answers grow from four lines.
+ * A text answer on the field look: a raised bevel pill (a rounded tile when multi-line), with the focus halo while
+ * typing and the error halo on a failed check. Multi-line answers grow from four lines.
  */
 function CarvedTextAnswer({ field, block, theme, hasError }: CarvedTextAnswerProps): ReactElement {
   const [focused, setFocused] = useState<boolean>(false);
   const value: RegistrationFormAnswerValue | undefined = fieldValue(field);
   const textConfiguration = getTextConfiguration(block);
   const multiline: boolean = isMultilineText(block);
-  const look = carvedField(theme, { focused, error: hasError });
+  const look = fieldLook(theme, { focused, error: hasError });
 
   return (
     <View
-      className={`rounded-lg border px-md ${look.className} ${multiline ? 'min-h-24 py-sm' : 'min-h-touch justify-center'}`}
+      className={`border ${look.className} ${multiline ? 'min-h-24 rounded-lg px-md py-sm' : 'min-h-[52px] justify-center rounded-full px-lg'}`}
       style={look.style}
     >
       <TextInput
