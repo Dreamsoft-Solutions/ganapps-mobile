@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react-native';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type ReactElement, useRef, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
@@ -6,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
 import { Input } from '@/components/common/Input';
+import { ListRow } from '@/components/common/ListGroup';
 import { Text } from '@/components/common/Text';
 import { ErrorCodes } from '@/constants/errors';
 import { useAuth } from '@/hooks/useAuth';
@@ -25,11 +27,29 @@ function getDeletionErrorMessage(error: ParsedApiError): string {
   return error.message;
 }
 
+/** Props for {@link DeleteAccountForm}. */
+interface DeleteAccountFormProps {
+  /**
+   * How the entry point is drawn: a destructive `row` for a `ListGroup` (Settings), a destructive `button`,
+   * or a quiet text `link` where deletion is not the screen's purpose (email verification). The sheet behind
+   * it is the same.
+   */
+  trigger?: 'row' | 'button' | 'link';
+  /** Set by `ListGroup` on a `row` trigger that is not first: draws the hairline above it. */
+  divider?: boolean;
+}
+
 /**
  * Opens the shared two-step account deletion sheet for verified and unverified Users.
- * @returns A destructive entry button and a keyboard-safe confirmation form.
+ * @param props - How the entry point is drawn
+ * @returns A destructive entry button or link and a keyboard-safe confirmation form.
+ * @example
+ * <ListGroup footer="Deleting your account removes your profile, friends and event history.">
+ *   <ListRow title="Sign out" icon={LogOut} onPress={signOut} />
+ *   <DeleteAccountForm trigger="row" />
+ * </ListGroup>
  */
-export function DeleteAccountForm(): ReactElement {
+export function DeleteAccountForm({ trigger = 'button', divider = false }: DeleteAccountFormProps): ReactElement {
   const { deleteAccount, deleteAccountMutation } = useAuth();
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState<'explain' | 'confirm'>('explain');
@@ -83,13 +103,24 @@ export function DeleteAccountForm(): ReactElement {
 
   return (
     <>
-      <Button
-        variant="destructive"
-        accessibilityHint="Opens confirmation for irreversible account deletion"
-        onPress={open}
-      >
-        Delete account
-      </Button>
+      {trigger === 'row' ? (
+        <ListRow
+          title="Delete account"
+          icon={Trash2}
+          destructive
+          divider={divider}
+          accessibilityHint="Opens confirmation for irreversible account deletion"
+          onPress={open}
+        />
+      ) : (
+        <Button
+          variant={trigger === 'link' ? 'link' : 'destructive'}
+          accessibilityHint="Opens confirmation for irreversible account deletion"
+          onPress={open}
+        >
+          Delete account
+        </Button>
+      )}
       <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
         <SafeAreaView className="flex-1 bg-background">
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">
@@ -98,7 +129,7 @@ export function DeleteAccountForm(): ReactElement {
               contentContainerClassName="grow p-md gap-lg"
               keyboardShouldPersistTaps="handled"
             >
-              <Text className="font-inter-bold text-headline-md" accessibilityRole="header">
+              <Text className="font-allo-bold text-headline-md" accessibilityRole="header">
                 Delete your account?
               </Text>
               {step === 'explain' ? (
@@ -110,7 +141,9 @@ export function DeleteAccountForm(): ReactElement {
                     </Text>
                     <Text className="mt-md text-body-lg">Signing out alone does not delete your account.</Text>
                   </Card>
-                  <Button onPress={(): void => setStep('confirm')}>Continue</Button>
+                  <Button variant="destructive" onPress={(): void => setStep('confirm')}>
+                    Continue
+                  </Button>
                 </>
               ) : (
                 <FormProvider {...methods}>

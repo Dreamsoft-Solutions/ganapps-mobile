@@ -1,8 +1,9 @@
+import { showToast } from '@/store/toast.store';
 import * as MediaLibrary from 'expo-media-library';
 import { Download } from 'lucide-react-native';
 import type { ForwardedRef, ForwardRefExoticComponent, ReactElement, RefAttributes } from 'react';
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import ViewShot, { type ViewShotRef } from 'react-native-view-shot';
 import { Button } from '@/components/common/Button';
@@ -70,13 +71,17 @@ export const ShareQrCode: ForwardRefExoticComponent<ShareQrCodeProps & RefAttrib
       });
 
       if (result === 'permission-denied') {
-        Alert.alert('Photo access needed', 'Allow Ganapps to add the QR image to your photo library, then try again.');
+        showToast(
+          'error',
+          'Photo access needed',
+          'Allow Ganapps to add the QR image to your photo library, then try again.',
+        );
         return;
       }
 
-      Alert.alert('QR image saved', 'The QR image is available in your photo library.');
+      showToast('success', 'QR image saved');
     } catch {
-      Alert.alert('Unable to save QR image', 'Please try again.');
+      showToast('error', 'Unable to save QR image', 'Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -86,7 +91,7 @@ export const ShareQrCode: ForwardRefExoticComponent<ShareQrCodeProps & RefAttrib
     <View className="gap-md">
       <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1 }} style={{ alignSelf: 'stretch' }}>
         <View className="items-center rounded-xl border border-border bg-card px-md py-lg">
-          <Text className="mb-md text-center font-inter-semibold text-headline-sm" accessibilityRole="header">
+          <Text className="mb-md text-center font-allo-semibold text-headline-sm" accessibilityRole="header">
             {title}
           </Text>
           <View

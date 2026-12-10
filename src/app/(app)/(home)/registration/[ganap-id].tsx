@@ -1,8 +1,10 @@
+import { confirmAction } from '@/store/confirm.store';
+import { showToast } from '@/store/toast.store';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
 import { useCallback, useState } from 'react';
-import { Alert, BackHandler, View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { ganapsAPI } from '@/api/endpoints/ganaps';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
@@ -38,10 +40,14 @@ export default function RegistrationFormRoute(): ReactElement {
       return;
     }
 
-    Alert.alert('Discard your answers?', 'Your answers will not be saved.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: (): void => router.back() },
-    ]);
+    void confirmAction({
+      title: 'Discard your answers?',
+      message: 'Your answers will not be saved.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+    }).then((discard: boolean): void => {
+      if (discard) router.back();
+    });
   }, [isDirty, isSubmitting, router]);
 
   useFocusEffect(
@@ -72,11 +78,8 @@ export default function RegistrationFormRoute(): ReactElement {
         });
         router.back();
       } catch (_error) {
-        Alert.alert(
-          'Registration submitted',
-          'Your answers were submitted, but the event details could not be refreshed. Please try again.',
-          [{ text: 'OK', onPress: (): void => router.back() }],
-        );
+        showToast('success', 'Registration submitted', 'The event details will update when you pull to refresh.');
+        router.back();
       }
     },
     [ganapId, queryClient, registration.submit, router],

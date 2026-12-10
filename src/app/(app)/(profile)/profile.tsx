@@ -1,40 +1,82 @@
 import { useRouter } from 'expo-router';
-import { BadgeCheck, Edit3, LogOut, Settings } from 'lucide-react-native';
+import { PenLine, QrCode, Settings } from 'lucide-react-native';
 import type { ReactElement } from 'react';
-import { ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar } from '@/components/common/Avatar';
+import { useState } from 'react';
+import { type NativeScrollEvent, type NativeSyntheticEvent, RefreshControl, ScrollView, View } from 'react-native';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
 import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
-import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { JoinedGanapCard } from '@/components/profile/JoinedGanapCard';
+import { MyCodeSheet } from '@/components/friends/MyCodeSheet';
+import { CoverHeader } from '@/components/navigation/CoverHeader';
+import { MyEventCard } from '@/components/profile/MyEventCard';
+import {
+  formatProfileSince,
+  isProfileCoverCollapsed,
+  ProfileCover,
+  type ProfileStat,
+} from '@/components/profile/ProfileCover';
 import { ProfilePromptCard } from '@/components/profile/ProfilePromptCard';
 import { formatInterestLabel } from '@/constants/interests';
 import { Routes } from '@/constants/routes';
+import { Colors } from '@/constants/theme';
 import { useAuthQuery } from '@/hooks/queries/useAuthQuery';
-import { useAuth } from '@/hooks/useAuth';
+import { useFriendsQuery } from '@/hooks/queries/useFriendsQuery';
+import { useEventTime } from '@/hooks/useEventTime';
 import { useJoinedGanaps } from '@/hooks/useJoinedGanaps';
 import { useProfilePrompt } from '@/hooks/useProfilePrompt';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { useSavedGanaps } from '@/hooks/useSavedGanaps';
+import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import type { JoinedGanap } from '@/types/profile.types';
+import { formatEventDistance } from '@/utils/event-sections';
 import { getQueryFailure } from '@/utils/query-failure';
 
 const PROFILE_JOINED_PAGE_SIZE: number = 3;
 
 /**
- * Current User profile tab.
+ * Formats a count for the stat row: a dash while loading or after an error, and `+` when more pages exist.
+ *
+ * @param count - The count so far.
+ * @param state - Whether it is still loading, failed, or has more pages.
+ * @returns The stat's value.
+ */
+function formatStat(count: number, state: { loading: boolean; failed: boolean; more?: boolean }): string {
+  if (state.loading || state.failed) return '–';
+  return `${count}${state.more ? '+' : ''}`;
+}
+
+/**
+ * Reads a stat aloud: the count and what it counts, or that it is not available yet.
+ *
+ * @param value - The stat's value from {@link formatStat}.
+ * @param noun - What it counts, such as `joined events`.
+ * @returns The stat's accessibility label.
+ */
+function statLabel(value: string, noun: string): string {
+  return value === '–' ? `${noun}, not available yet` : `${value.replace('+', ' or more')} ${noun}`;
+}
+
+/**
+ * Current User profile tab: the profile cover with Edit, My code and Settings floating over the banner, the
+ * Joined, Friends and Saved counts, interests, and the latest joined events as Events tab cards.
  *
  * @returns The profile overview with joined Ganap activity.
  */
 export default function ProfileScreen(): ReactElement {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { logout, logoutMutation } = useAuth();
+  const { contentClearance } = useTabBarInsets();
   const profileQuery = useAuthQuery();
   const joinedGanaps = useJoinedGanaps(PROFILE_JOINED_PAGE_SIZE);
+  const friendsQuery = useFriendsQuery();
+  const savedGanaps = useSavedGanaps(1);
   const profilePrompt = useProfilePrompt();
+  const now: Date = useEventTime();
+  const [isCodeOpen, setIsCodeOpen] = useState<boolean>(false);
+  const [collapsed, setCollapsed] = useState<boolean>(false);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const theme = useResolvedTheme();
   const user = profileQuery.data;
 
   if (profileQuery.isLoading) return <Loading message="Loading your profile" />;
@@ -46,53 +88,92 @@ export default function ProfileScreen(): ReactElement {
 
   const displayName: string = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.username;
   const showSeeAll: boolean = joinedGanaps.hasNextPage || joinedGanaps.total > joinedGanaps.items.length;
-  const joinedCount: string = joinedGanaps.isLoading || joinedGanaps.error ? '...' : String(joinedGanaps.total);
+  const openEdit = (): void => router.push(Routes.profileEdit);
+  const joinedValue: string = formatStat(joinedGanaps.total, {
+    loading: joinedGanaps.isLoading,
+    failed: Boolean(joinedGanaps.error),
+  });
+  const friendsValue: string = formatStat(friendsQuery.friends.length, {
+    loading: friendsQuery.isLoading,
+    failed: Boolean(friendsQuery.error),
+    more: friendsQuery.hasNextPage,
+  });
+  const savedValue: string = formatStat(savedGanaps.total, {
+    loading: savedGanaps.isLoading,
+    failed: Boolean(savedGanaps.error),
+  });
+  const stats: ProfileStat[] = [
+    {
+      key: 'joined',
+      label: 'Joined',
+      value: joinedValue,
+      accessibilityLabel: statLabel(joinedValue, 'joined events'),
+      onPress: (): void => router.push(Routes.profileJoined),
+    },
+    {
+      key: 'friends',
+      label: 'Friends',
+      value: friendsValue,
+      accessibilityLabel: statLabel(friendsValue, 'friends'),
+      onPress: (): void => router.push(Routes.app.chat),
+    },
+    {
+      key: 'saved',
+      label: 'Saved',
+      value: savedValue,
+      accessibilityLabel: statLabel(savedValue, 'saved events'),
+      onPress: (): void => router.push(Routes.app.ganaps),
+    },
+  ];
+  const refresh = (): void => {
+    setRefreshing(true);
+    void Promise.allSettled([
+      profileQuery.refetch(),
+      joinedGanaps.refetch(),
+      friendsQuery.refetch(),
+      savedGanaps.refetch(),
+    ]).finally((): void => setRefreshing(false));
+  };
 
   return (
     <View className="flex-1 bg-background">
-      <ScreenHeader
-        title="Profile"
-        right={
-          <IconButton
-            accessibilityLabel="Open settings"
-            onPress={(): void => {
-              router.push(Routes.profileSettings);
-            }}
-          >
-            <Settings size={20} className="text-muted-foreground" />
-          </IconButton>
-        }
-      />
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 96 }}
+        contentContainerStyle={{ paddingBottom: contentClearance }}
         showsVerticalScrollIndicator={false}
+        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>): void =>
+          setCollapsed(isProfileCoverCollapsed(event))
+        }
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            progressViewOffset={collapsed ? 0 : 48}
+            colors={[Colors[theme]['primary-text']]}
+            tintColor={Colors[theme]['primary-text']}
+            progressBackgroundColor={Colors[theme].card}
+          />
+        }
       >
+        <ProfileCover
+          displayName={displayName}
+          username={user.username}
+          displayPicture={user.displayPicture}
+          isVerified={user.isVerified}
+          since={formatProfileSince(user.createdAt)}
+          bio={user.bio ?? null}
+          onAddBio={openEdit}
+          stats={stats}
+        />
+
         {profilePrompt.isVisible && (
-          <View className="px-md pt-md">
+          <View className="px-md pt-lg">
             <ProfilePromptCard onDismiss={profilePrompt.dismiss} />
           </View>
         )}
 
-        <View className="items-center px-md pb-lg pt-lg">
-          <Avatar src={user.displayPicture} name={displayName} size="lg" />
-          <View className="mt-md flex-row items-center">
-            <Text className="text-headline-md">{displayName}</Text>
-            {user.isVerified && <BadgeCheck size={18} className="ml-2 text-primary" />}
-          </View>
-          <Text className="mt-1 text-body-md text-muted-foreground">@{user.username}</Text>
-          <Text className="mt-1 text-body-md text-muted-foreground">{user.email}</Text>
-          <Text className="mt-md max-w-80 text-center text-body-md text-muted-foreground">
-            {user.bio?.trim() || 'No bio yet.'}
-          </Text>
-        </View>
-
-        <View className="mx-md mb-lg items-center rounded-xl border border-border bg-card p-md">
-          <Text className="text-headline-lg">{joinedCount}</Text>
-          <Text className="mt-1 text-label-md uppercase tracking-widest text-muted-foreground">Joined</Text>
-        </View>
-
-        <View className="mb-lg px-md">
+        <View className="mt-lg mb-lg px-md">
           <Text className="mb-sm text-label-md uppercase tracking-widest text-muted-foreground">Interests</Text>
           {user.interests.length > 0 ? (
             <View className="flex-row flex-wrap gap-2">
@@ -113,12 +194,7 @@ export default function ProfileScreen(): ReactElement {
           <View className="mb-sm flex-row items-center justify-between">
             <Text className="text-label-md uppercase tracking-widest text-muted-foreground">Joined events</Text>
             {showSeeAll && (
-              <Button
-                variant="link"
-                onPress={(): void => {
-                  router.push(Routes.profileJoined);
-                }}
-              >
+              <Button variant="link" onPress={(): void => router.push(Routes.profileJoined)}>
                 See all
               </Button>
             )}
@@ -137,49 +213,40 @@ export default function ProfileScreen(): ReactElement {
           ) : (
             joinedGanaps.items.map(
               (ganap: JoinedGanap): ReactElement => (
-                <JoinedGanapCard
+                <MyEventCard
                   key={ganap.id}
                   ganap={ganap}
-                  onPress={(): void => {
-                    router.push(Routes.ganapDetail(ganap.id));
-                  }}
+                  note={formatEventDistance(ganap, now)}
+                  onPress={(): void => router.push(Routes.ganapDetail(ganap.id, 'my-events'))}
                 />
               ),
             )
           )}
         </View>
-
-        <View className="gap-sm px-md">
-          <Button
-            onPress={(): void => {
-              router.push(Routes.profileEdit);
-            }}
-            leftIcon={<Edit3 />}
-            size="lg"
-          >
-            Edit profile
-          </Button>
-          <Button
-            variant="outline"
-            onPress={(): void => {
-              router.push(Routes.profileSettings);
-            }}
-            leftIcon={<Settings />}
-            size="lg"
-          >
-            Settings
-          </Button>
-          <Button
-            variant="secondary"
-            onPress={(): Promise<void> => logout()}
-            loading={logoutMutation.isPending}
-            leftIcon={<LogOut />}
-            size="lg"
-          >
-            Sign out
-          </Button>
-        </View>
       </ScrollView>
+      <CoverHeader
+        title={displayName}
+        collapsed={collapsed}
+        covered={isCodeOpen}
+        trailing={
+          <>
+            <IconButton variant="glass" accessibilityLabel="Edit profile" onPress={openEdit}>
+              <PenLine size={20} />
+            </IconButton>
+            <IconButton variant="glass" accessibilityLabel="Show my code" onPress={(): void => setIsCodeOpen(true)}>
+              <QrCode size={20} />
+            </IconButton>
+            <IconButton
+              variant="glass"
+              accessibilityLabel="Open settings"
+              onPress={(): void => router.push(Routes.profileSettings)}
+            >
+              <Settings size={20} />
+            </IconButton>
+          </>
+        }
+      />
+      <MyCodeSheet visible={isCodeOpen} onClose={(): void => setIsCodeOpen(false)} />
     </View>
   );
 }

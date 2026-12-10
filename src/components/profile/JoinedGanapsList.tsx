@@ -1,19 +1,29 @@
 import { useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
-import { FlatList, type ListRenderItemInfo, RefreshControl, View } from 'react-native';
+import {
+  FlatList,
+  type ListRenderItemInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  RefreshControl,
+  View,
+} from 'react-native';
 import { Empty } from '@/components/common/Empty';
 import { ErrorView } from '@/components/common/Error';
 import { Loading } from '@/components/common/Loading';
 import { Routes } from '@/constants/routes';
 import { useJoinedGanaps } from '@/hooks/useJoinedGanaps';
 import type { JoinedGanap, JoinedGanapFilters } from '@/types/profile.types';
-import { JoinedGanapCard } from './JoinedGanapCard';
+import { formatEventDistance } from '@/utils/event-sections';
+import { MyEventCard } from './MyEventCard';
 
 const JOINED_PAGE_SIZE: number = 20;
 
 export interface JoinedGanapsListProps {
   contentTopPadding: number;
   contentBottomPadding: number;
+  /** Reports scrolling, so the screen header can draw its Bar (`useScrollEdge`). */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   filters?: JoinedGanapFilters;
 }
 
@@ -26,6 +36,7 @@ export function JoinedGanapsList({
   contentTopPadding,
   contentBottomPadding,
   filters,
+  onScroll,
 }: JoinedGanapsListProps): ReactElement {
   const router = useRouter();
   const joinedGanaps = useJoinedGanaps(JOINED_PAGE_SIZE, filters);
@@ -50,9 +61,9 @@ export function JoinedGanapsList({
         data={joinedGanaps.items}
         keyExtractor={(item: JoinedGanap): string => item.id}
         renderItem={({ item }: ListRenderItemInfo<JoinedGanap>): ReactElement => (
-          <JoinedGanapCard
+          <MyEventCard
             ganap={item}
-            businessReturnTo="my-events"
+            note={formatEventDistance(item)}
             onPress={(): void => {
               router.push(Routes.ganapDetail(item.id, 'my-events'));
             }}
@@ -64,6 +75,8 @@ export function JoinedGanapsList({
           }
         }}
         onEndReachedThreshold={0.5}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         onRefresh={(): void => void joinedGanaps.refetch()}
         refreshing={joinedGanaps.isRefetching && !joinedGanaps.isLoading}
         refreshControl={

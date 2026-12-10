@@ -614,4 +614,75 @@ describe('mobile to server contract', () => {
         await expect(businessesAPI.getPublicBySlug('missing')).rejects.toMatchObject({ status: 404 });
       });
   });
+
+  it("loads a page of a Business's upcoming Ganaps with like and save totals", async () => {
+    await pact
+      .addInteraction()
+      .given('a Business has listed Ganaps')
+      .uponReceiving("a mobile organization page request for a Business's upcoming Ganaps")
+      .withRequest('GET', '/api/v1/businesses/business-1/ganaps', (request) => {
+        request.headers(authHeaders).query({ scope: 'upcoming', limit: '10' });
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            items: eachLike({
+              id: string('listed-ganap'),
+              businessId: string('business-1'),
+              businessName: string('Example Business'),
+              slug: string('listed-ganap'),
+              title: string('Listed Ganap'),
+              startDate: string('2100-01-01T00:00:00.000Z'),
+              endDate: string('2100-01-01T04:00:00.000Z'),
+              status: regex('PUBLISHED|ONGOING|COMPLETED', 'PUBLISHED'),
+              tags: eachLike(string('community')),
+              address: string('Iloilo City'),
+              coverImage: null,
+              bannerImage: null,
+              mapPinImage: null,
+              likesCount: integer(3),
+              savesCount: integer(2),
+              isLiked: boolean(true),
+              isSaved: boolean(false),
+            }),
+            pagination: { cursor: null, nextCursor: null, limit: integer(10) },
+            totals: { ganapCount: integer(1), likesCount: integer(3), savesCount: integer(2) },
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { businessesAPI } = await client(url, true);
+        await expect(businessesAPI.listGanaps('business-1', { scope: 'upcoming', limit: 10 })).resolves.toMatchObject({
+          items: [{ id: 'listed-ganap', likesCount: 3, savesCount: 2, isLiked: true, isSaved: false }],
+          pagination: { nextCursor: null, limit: 10 },
+          totals: { ganapCount: 1, likesCount: 3, savesCount: 2 },
+        });
+      });
+  });
+
+  it("returns the server error for an unavailable Business's Ganaps", async () => {
+    await pact
+      .addInteraction()
+      .given('a Business is not available')
+      .uponReceiving("a mobile organization page request for a missing Business's Ganaps")
+      .withRequest('GET', '/api/v1/businesses/missing/ganaps', (request) => {
+        request.headers(authHeaders).query({ scope: 'upcoming', limit: '10' });
+      })
+      .willRespondWith(404, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: false,
+          statusCode: 404,
+          errorCode: string('NOT_FOUND'),
+          message: 'Business not found',
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { businessesAPI } = await client(url, true);
+        await expect(businessesAPI.listGanaps('missing', { scope: 'upcoming', limit: 10 })).rejects.toMatchObject({
+          status: 404,
+        });
+      });
+  });
 });

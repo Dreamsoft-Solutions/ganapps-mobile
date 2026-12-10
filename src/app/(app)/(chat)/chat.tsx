@@ -1,20 +1,18 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
-import { Alert, Share } from 'react-native';
 import { FriendsHubView } from '@/components/friends/FriendsHubView';
 import { Routes } from '@/constants/routes';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { type FriendsHubSegment, useFriends } from '@/hooks/useFriends';
 import type { ChatConversationSummary } from '@/types/chat.types';
 import type { FriendRequestDirection } from '@/types/friends.types';
 import {
-  formatFriendCode,
   formatFriendRetryWarning,
   getFriendErrorMessage,
   isValidFriendCode,
   normalizeFriendCode,
 } from '@/utils/friends';
-import { buildFriendShareUrl } from '@/utils/share-links';
 
 /**
  * Friends and Chat hub.
@@ -36,7 +34,14 @@ export default function ChatScreen(): ReactElement {
   const [isCodeOpen, setIsCodeOpen] = useState<boolean>(false);
   const [isAddFriendOpen, setIsAddFriendOpen] = useState<boolean>(friendCode !== undefined);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
-  const friends = useFriends({ segment, requestDirection, codeOpen: isCodeOpen, addFriendOpen: isAddFriendOpen });
+  const [search, setSearch] = useState<string>('');
+  const query: string = useDebouncedValue(search, 300).trim();
+  const friends = useFriends({
+    segment,
+    requestDirection,
+    addFriendOpen: isAddFriendOpen,
+    search: query,
+  });
 
   useEffect((): void => {
     if (friendCode !== undefined) {
@@ -52,35 +57,6 @@ export default function ChatScreen(): ReactElement {
 
   const handleCloseCode = (): void => {
     setIsCodeOpen(false);
-  };
-
-  const handleRegenerateCode = (): void => {
-    Alert.alert('Regenerate Friend Code', 'Your current code will stop working immediately. Continue?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Regenerate',
-        style: 'destructive',
-        onPress: (): void => {
-          void friends.regenerateCodeMutation.mutateAsync().catch((error: unknown): void => {
-            const normalized: Error = error instanceof Error ? error : new Error('Unable to regenerate code.');
-            setRequestNotice(getFriendErrorMessage(normalized, 'Unable to regenerate your Friend Code.'));
-          });
-        },
-      },
-    ]);
-  };
-
-  const handleShareCode = async (code: string): Promise<void> => {
-    const codeMessage: string = `My Ganapps Friend Code is ${formatFriendCode(code)}.`;
-    let message: string = codeMessage;
-    try {
-      message = `${codeMessage}\n${buildFriendShareUrl(code)}`;
-    } catch {
-      // The code remains shareable when the public web URL is not configured.
-    }
-    await Share.share({
-      message,
-    });
   };
 
   const handleOpenAddFriend = (): void => {
@@ -164,6 +140,9 @@ export default function ChatScreen(): ReactElement {
 
   return (
     <FriendsHubView
+      search={search}
+      onSearchChange={setSearch}
+      incomingCount={friends.incomingCount}
       segment={segment}
       requestDirection={requestDirection}
       summaries={friends.chatSummaries}
@@ -179,8 +158,6 @@ export default function ChatScreen(): ReactElement {
       isFetchingNextPage={activeQuery.isFetchingNextPage}
       isCodeOpen={isCodeOpen}
       initialFriendCode={friendCode}
-      codeQuery={friends.codeQuery}
-      isRegeneratingCode={friends.regenerateCodeMutation.isPending}
       isAddFriendOpen={isAddFriendOpen}
       lookupMutation={friends.lookupMutation}
       createRequestMutation={friends.createRequestMutation}
@@ -209,8 +186,6 @@ export default function ChatScreen(): ReactElement {
       onOpenSettings={(): void => router.push(Routes.friendSettings)}
       onOpenCode={handleOpenCode}
       onCloseCode={handleCloseCode}
-      onRegenerateCode={handleRegenerateCode}
-      onShareCode={handleShareCode}
       onOpenAddFriend={handleOpenAddFriend}
       onCloseAddFriend={handleCloseAddFriend}
       onLookup={handleLookup}

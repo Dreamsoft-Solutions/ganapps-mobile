@@ -1,7 +1,8 @@
+import { confirmAction } from '@/store/confirm.store';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
 import { useCallback, useState } from 'react';
-import { Alert, BackHandler, Share, View } from 'react-native';
+import { BackHandler, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
@@ -140,6 +141,11 @@ export default function GanapDetailScreen(): ReactElement {
       return;
     }
 
+    if (action === 'answer-feedback') {
+      router.push(Routes.ganapFeedback(ganap.id, 'form'));
+      return;
+    }
+
     if (action === 'complete-registration') {
       router.push(Routes.ganapRegistration(ganap.id));
       return;
@@ -155,16 +161,12 @@ export default function GanapDetailScreen(): ReactElement {
 
     if (action !== 'leave' || !confirmation) return;
 
-    Alert.alert(confirmation.title, confirmation.message, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: confirmation.confirmLabel,
-        style: 'destructive',
-        onPress: (): void => {
-          void leave(ganap.id);
-        },
-      },
-    ]);
+    const confirmed: boolean = await confirmAction({
+      title: confirmation.title,
+      message: confirmation.message,
+      confirmLabel: confirmation.confirmLabel,
+    });
+    if (confirmed) await leave(ganap.id);
   };
 
   const handlePrimaryAction = (): Promise<void> =>
@@ -190,6 +192,7 @@ export default function GanapDetailScreen(): ReactElement {
         friendsGoingError={friendsGoingQuery.error}
         hasMoreFriendsGoing={Boolean(friendsGoingQuery.hasNextPage)}
         isRefreshing={isRefetching || friendsGoingQuery.isRefetching || businessQuery.isRefetching}
+        isCovered={shareUrl !== null}
         onBack={handleBack}
         onRefresh={async (): Promise<void> => {
           await Promise.all([refetch(), friendsGoingQuery.refetch(), businessQuery.refetch()]);

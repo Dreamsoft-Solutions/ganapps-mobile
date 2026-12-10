@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { GanapListItem } from '@/types/ganap.types';
+import { resolveEventLogo } from '@/utils/image-url';
 
 const PIN_SIZE: number = 56;
 const PIN_BOUNDS: number = Math.ceil(PIN_SIZE * Math.SQRT2);
@@ -22,14 +23,15 @@ interface GanapMapPinProps {
  *
  * Replicates the web create-event pin: a dark rotated teardrop with a
  * circular logo inset. Uses `mapPinImage` when available, falling back to
- * `coverImage`, then a generic pin icon. A saved Ganap also carries a small
+ * `coverImage`, then a generic pin icon; root-relative paths resolve against
+ * the web origin (`resolveEventLogo`). A saved Ganap also carries a small
  * badge outside the pin head so its poster remains visible.
  *
  * @param props - The Ganap to render.
  * @returns A marker view element.
  */
 export function GanapMapPin({ ganap }: GanapMapPinProps): ReactElement {
-  const imageUrl = ganap.mapPinImage ?? ganap.coverImage ?? null;
+  const imageUrl: string | null = resolveEventLogo(ganap);
   const theme = useResolvedTheme();
 
   return (

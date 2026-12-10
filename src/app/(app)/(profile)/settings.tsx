@@ -1,23 +1,20 @@
 import { useRouter } from 'expo-router';
-import type { LucideIcon } from 'lucide-react-native';
-import { Check, Monitor, Moon, Sun } from 'lucide-react-native';
+import { Ban, FileText, LogOut, Mail, Monitor, Moon, type LucideIcon, Shield, Sun, Zap } from 'lucide-react-native';
 import type { ReactElement } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { Avatar } from '@/components/common/Avatar';
-import { Button } from '@/components/common/Button';
-import { Empty } from '@/components/common/Empty';
-import { ErrorView } from '@/components/common/Error';
-import { LegalLinks } from '@/components/common/LegalLinks';
-import { Loading } from '@/components/common/Loading';
-import { Text } from '@/components/common/Text';
+import { ScrollView, Switch, View } from 'react-native';
+import { ListGroup, ListRow } from '@/components/common/ListGroup';
+import { openLegalPage, openSupportEmail, SUPPORT_EMAIL } from '@/components/common/LegalLinks';
 import { DeleteAccountForm } from '@/components/forms/DeleteAccountForm';
+import { useAuth } from '@/hooks/useAuth';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useUnblockUserMutation } from '@/hooks/mutations/useModerationMutation';
+import { Colors } from '@/constants/theme';
+import { Routes } from '@/constants/routes';
 import { useBlockedUsersQuery } from '@/hooks/queries/useModerationQuery';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { useScrollEdge } from '@/hooks/useScrollEdge';
+import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import { type ThemeMode, useThemeStore } from '@/store/theme.store';
-import { showToast } from '@/store/toast.store';
-import type { BlockedUserSummary } from '@/types/moderation.types';
-import { getModerationErrorMessage } from '@/utils/moderation';
+import { mix } from '@/utils/color-mix';
 
 interface ThemeOption {
   mode: ThemeMode;
@@ -25,138 +22,135 @@ interface ThemeOption {
   icon: LucideIcon;
 }
 
-const THEME_OPTIONS: ThemeOption[] = [
+const THEME_OPTIONS = [
   { mode: 'light', label: 'Light', icon: Sun },
   { mode: 'dark', label: 'Dark', icon: Moon },
   { mode: 'system', label: 'System', icon: Monitor },
-];
+] as const satisfies readonly ThemeOption[];
 
 /**
- * Displays appearance, policy links, account deletion, and blocked users.
+ * Settings: the inset grouped list of theme, performance mode, policy links, contact, blocked users, then
+ * and a last group of Sign out and Delete account.
+ *
  * @returns The account settings screen.
  */
 export default function SettingsScreen(): ReactElement {
   const mode = useThemeStore((s) => s.mode);
   const setMode = useThemeStore((s) => s.setMode);
+  const performanceMode = useThemeStore((s) => s.performanceMode);
+  const setPerformanceMode = useThemeStore((s) => s.setPerformanceMode);
+  const theme = useResolvedTheme();
   const blockedUsersQuery = useBlockedUsersQuery();
-  const unblockMutation = useUnblockUserMutation();
   const router = useRouter();
+  const { contentClearance } = useTabBarInsets();
+  const { logout, logoutMutation } = useAuth();
+  const { scrolled, onScroll } = useScrollEdge();
 
-  async function handleUnblock(userId: string, username: string): Promise<void> {
-    await unblockMutation.mutateAsync({ userId });
-    showToast('success', `Unblocked user ${username}.`);
-  }
+  const blockedCount: number = blockedUsersQuery.blockedUsers.length;
+  const blockedValue: string | undefined =
+    blockedCount > 0 ? `${blockedCount}${blockedUsersQuery.hasNextPage ? '+' : ''}` : undefined;
 
   return (
     <View className="flex-1 bg-background">
-      <ScreenHeader title="Settings" onBack={(): void => router.back()} backHint="Returns to your profile" />
-      <ScrollView className="flex-1" contentContainerClassName="p-md">
-        <Text className="mb-xs font-inter-semibold text-headline-sm" accessibilityRole="header">
-          Theme
-        </Text>
-        <View className="gap-sm">
-          {THEME_OPTIONS.map((option: ThemeOption): ReactElement => {
-            const isActive = option.mode === mode;
-            const Icon = option.icon;
-            return (
-              <Pressable
+      <ScreenHeader
+        title="Settings"
+        large
+        scrolled={scrolled}
+        onBack={(): void => router.back()}
+        backHint="Returns to your profile"
+      />
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="gap-lg px-md pt-sm"
+        contentContainerStyle={{ paddingBottom: contentClearance }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+      >
+        <ListGroup header="Theme">
+          {THEME_OPTIONS.map(
+            (option: ThemeOption): ReactElement => (
+              <ListRow
                 key={option.mode}
+                icon={option.icon}
+                title={option.label}
+                checked={option.mode === mode}
                 onPress={(): void => {
                   void setMode(option.mode);
                 }}
-                accessibilityRole="radio"
-                accessibilityLabel={option.label}
-                accessibilityState={{ selected: isActive }}
-                className={`min-h-touch flex-row items-center rounded-lg border px-md py-sm ${
-                  isActive ? 'border-primary bg-muted' : 'border-border bg-card'
-                }`}
-              >
-                <Icon size={20} className={isActive ? 'text-primary' : 'text-muted-foreground'} />
-                <Text className="text-body-md ml-sm flex-1">{option.label}</Text>
-                {isActive && <Check size={20} className="text-primary" />}
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View className="mt-xl">
-          <Text className="mb-sm font-inter-semibold text-headline-sm" accessibilityRole="header">
-            Account and privacy
-          </Text>
-          <LegalLinks />
-          <View className="mt-sm">
-            <DeleteAccountForm />
-          </View>
-        </View>
-
-        <View className="mt-xl">
-          <Text className="mb-sm font-inter-semibold text-headline-sm" accessibilityRole="header">
-            Blocked users
-          </Text>
-          {blockedUsersQuery.isLoading && blockedUsersQuery.blockedUsers.length === 0 ? (
-            <View className="h-32">
-              <Loading message="Loading blocked users" />
-            </View>
-          ) : blockedUsersQuery.error && blockedUsersQuery.blockedUsers.length === 0 ? (
-            <View className="h-48">
-              <ErrorView error={blockedUsersQuery.error} onRetry={(): void => void blockedUsersQuery.refetch()} />
-            </View>
-          ) : blockedUsersQuery.blockedUsers.length === 0 ? (
-            <View className="min-h-32">
-              <Empty message="You have not blocked anyone." />
-            </View>
-          ) : (
-            <View className="gap-sm">
-              {blockedUsersQuery.blockedUsers.map(
-                (blockedUser: BlockedUserSummary): ReactElement => (
-                  <View
-                    key={blockedUser.userId}
-                    className="flex-row items-center rounded-lg border border-border bg-card p-md"
-                  >
-                    <Avatar src={blockedUser.displayPicture} name={blockedUser.displayName} size="sm" />
-                    <View className="ml-sm min-w-0 flex-1">
-                      <Text className="font-inter-semibold text-body-lg" numberOfLines={1}>
-                        {blockedUser.displayName}
-                      </Text>
-                      <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
-                        @{blockedUser.username}
-                      </Text>
-                    </View>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={unblockMutation.isPending && unblockMutation.variables?.userId === blockedUser.userId}
-                      disabled={unblockMutation.isPending}
-                      accessibilityLabel={`Unblock ${blockedUser.username}`}
-                      accessibilityHint="Removes this directional block"
-                      onPress={(): Promise<void> => handleUnblock(blockedUser.userId, blockedUser.username)}
-                    >
-                      Unblock
-                    </Button>
-                  </View>
-                ),
-              )}
-              {blockedUsersQuery.error && (
-                <Text className="text-body-md text-destructive">Unable to refresh blocked users.</Text>
-              )}
-              {blockedUsersQuery.hasNextPage && (
-                <Button
-                  variant="outline"
-                  loading={blockedUsersQuery.isFetchingNextPage}
-                  disabled={blockedUsersQuery.isFetchingNextPage}
-                  onPress={(): Promise<void> => blockedUsersQuery.fetchNextPage().then((): undefined => undefined)}
-                >
-                  Load more blocked users
-                </Button>
-              )}
-            </View>
+              />
+            ),
           )}
-          {unblockMutation.error && (
-            <Text accessibilityLiveRegion="polite" className="mt-sm text-body-md text-destructive">
-              {getModerationErrorMessage(unblockMutation.error, 'Unable to unblock this user.')}
-            </Text>
-          )}
-        </View>
+        </ListGroup>
+
+        <ListGroup
+          header="Visual effects"
+          footer="Flat glass instead of live glass over the map. Smoother on older phones and easier on the battery."
+        >
+          <ListRow
+            icon={Zap}
+            title="Performance mode"
+            control={
+              <Switch
+                value={performanceMode}
+                onValueChange={(enabled: boolean): void => {
+                  void setPerformanceMode(enabled);
+                }}
+                accessibilityLabel="Performance mode"
+                accessibilityHint="Draws flat glass instead of live glass over the map"
+                trackColor={{ false: mix(Colors[theme]['muted-foreground'], 45), true: Colors[theme].primary }}
+                thumbColor={performanceMode ? Colors[theme]['primary-foreground'] : Colors[theme]['muted-foreground']}
+              />
+            }
+          />
+        </ListGroup>
+
+        <ListGroup header="Account and privacy">
+          <ListRow
+            icon={FileText}
+            title="Terms of Service"
+            chevron
+            accessibilityHint="Opens in your browser"
+            onPress={(): void => void openLegalPage(process.env.EXPO_PUBLIC_TERMS_URL)}
+          />
+          <ListRow
+            icon={Shield}
+            title="Privacy Policy"
+            chevron
+            accessibilityHint="Opens in your browser"
+            onPress={(): void => void openLegalPage(process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL)}
+          />
+          <ListRow
+            icon={Mail}
+            title="Contact us"
+            detail={SUPPORT_EMAIL}
+            chevron
+            accessibilityHint="Opens your email app"
+            onPress={(): void => void openSupportEmail()}
+          />
+          <ListRow
+            icon={Ban}
+            title="Blocked users"
+            value={blockedValue}
+            chevron
+            accessibilityHint="Shows the people you blocked"
+            onPress={(): void => router.push(Routes.profileBlockedUsers)}
+          />
+        </ListGroup>
+
+        <ListGroup footer="Deleting your account removes your profile, friends and event history.">
+          <ListRow
+            title={logoutMutation.isPending ? 'Signing out' : 'Sign out'}
+            icon={LogOut}
+            onPress={
+              logoutMutation.isPending
+                ? undefined
+                : (): void => {
+                    void logout();
+                  }
+            }
+          />
+          <DeleteAccountForm trigger="row" />
+        </ListGroup>
       </ScrollView>
     </View>
   );

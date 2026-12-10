@@ -40,6 +40,8 @@ export interface UseFriendsOptions {
   codeOpen?: boolean;
   addFriendOpen?: boolean;
   goingEnabled?: boolean;
+  /** Event title or friend name for the Chats and Friends lists; empty for none. */
+  search?: string;
 }
 
 /** Aggregate Friends hub result with query state and relationship actions. */
@@ -56,6 +58,8 @@ export interface UseFriendsResult {
   friends: FriendUserSummary[];
   requests: FriendRequestItem[];
   outgoingRequests: FriendRequestItem[];
+  /** Pending incoming requests on the first page, for the Requests chip. */
+  incomingCount: number;
   isLoadingOutgoingRequests: boolean;
   going: FriendGoingRecord[];
   presence: FriendPresenceResponse['items'];
@@ -95,12 +99,10 @@ export function useFriends(options: UseFriendsOptions = {}): UseFriendsResult {
   const codeOpen: boolean = options.codeOpen ?? false;
   const addFriendOpen: boolean = options.addFriendOpen ?? false;
   const [screenSession, setScreenSession] = useState<string | undefined>(undefined);
-  const chatQuery: UseChatSummariesQueryResult = useChatSummariesQuery(segment === 'chats');
-  const friendsQuery: UseFriendsQueryResult = useFriendsQuery(segment === 'friends');
-  const incomingQuery: UseFriendRequestsQueryResult = useFriendRequestsQuery(
-    'incoming',
-    segment === 'requests' && requestDirection === 'incoming',
-  );
+  const search: string = options.search ?? '';
+  const chatQuery: UseChatSummariesQueryResult = useChatSummariesQuery(segment === 'chats', search);
+  const friendsQuery: UseFriendsQueryResult = useFriendsQuery(segment === 'friends', search);
+  const incomingQuery: UseFriendRequestsQueryResult = useFriendRequestsQuery('incoming', true);
   const outgoingQuery: UseFriendRequestsQueryResult = useFriendRequestsQuery(
     'outgoing',
     shouldLoadOutgoingRequests(segment, requestDirection, addFriendOpen),
@@ -149,6 +151,7 @@ export function useFriends(options: UseFriendsOptions = {}): UseFriendsResult {
     friends: friendsQuery.friends,
     requests: requestsQuery.requests,
     outgoingRequests: outgoingQuery.requests,
+    incomingCount: incomingQuery.requests.filter((request): boolean => request.status === 'PENDING').length,
     isLoadingOutgoingRequests: outgoingQuery.isLoading,
     going: goingQuery.going,
     presence: presenceQuery.data?.items ?? [],

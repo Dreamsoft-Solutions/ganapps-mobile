@@ -1,5 +1,5 @@
-import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
-import { ChevronRight, MessageCircle, Settings, Share2, UserPlus, Users, X } from 'lucide-react-native';
+import type { UseMutationResult } from '@tanstack/react-query';
+import { ChevronRight, Ellipsis, QrCode, Search, Shield, UserPlus, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
 import {
@@ -16,33 +16,54 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/common/Avatar';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
+import { Chip } from '@/components/common/Chip';
 import { Empty } from '@/components/common/Empty';
+import { Glass } from '@/components/common/Glass';
 import { ErrorView } from '@/components/common/Error';
+import { HeaderMenu } from '@/components/common/HeaderMenu';
+import { fieldLook } from '@/components/common/Input';
 import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
-import { SegmentControl } from '@/components/common/SegmentControl';
-import { ShareQrCode } from '@/components/common/ShareQrCode';
 import { Text } from '@/components/common/Text';
+import { MyCodeSheet } from '@/components/friends/MyCodeSheet';
+import { EventChatCarousel, EventLogo, pickCarouselChats, UnreadBadge } from '@/components/friends/EventChatCarousel';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { Colors, Spacing } from '@/constants/theme';
+import { useEventTime } from '@/hooks/useEventTime';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
-import type { ChatConversationSummary } from '@/types/chat.types';
+import { useScrollEdge } from '@/hooks/useScrollEdge';
+import { useTabBarInsets } from '@/hooks/useTabBarInsets';
+import type { ChatConversationSummary, EventChatSummary } from '@/types/chat.types';
+import { formatChatAgo, summaryPreview } from '@/utils/chat';
 import type {
-  FriendCode,
   FriendRequestDirection,
   FriendRequestItem,
   FriendRequestResult,
   FriendUserSummary,
 } from '@/types/friends.types';
-import { formatFriendCode, getFriendErrorMessage } from '@/utils/friends';
-import { getQueryFailure } from '@/utils/query-failure';
-import { buildFriendShareUrl } from '@/utils/share-links';
+import { getFriendErrorMessage } from '@/utils/friends';
 
 /** Top-level segment names rendered by the Friends hub. */
 export type FriendsHubViewSegment = 'chats' | 'friends' | 'requests';
 
+const HUB_SECTIONS = [
+  { value: 'chats', label: 'Chats' },
+  { value: 'friends', label: 'Friends' },
+  { value: 'requests', label: 'Requests' },
+] as const satisfies ReadonlyArray<{ value: FriendsHubViewSegment; label: string }>;
+
+const REQUEST_DIRECTIONS = [
+  { value: 'incoming', label: 'Incoming' },
+  { value: 'outgoing', label: 'Outgoing' },
+] as const satisfies ReadonlyArray<{ value: FriendRequestDirection; label: string }>;
+
 /** Props for the server-backed Friends hub surface. */
 export interface FriendsHubViewProps {
+  /** The search field's text. The route sends it, debounced, to the Chats and Friends lists. */
+  search: string;
+  onSearchChange: (search: string) => void;
+  /** Pending incoming friend requests, shown on the Requests chip. */
+  incomingCount: number;
   segment: FriendsHubViewSegment;
   requestDirection: FriendRequestDirection;
   summaries: ChatConversationSummary[];
@@ -58,8 +79,6 @@ export interface FriendsHubViewProps {
   isFetchingNextPage: boolean;
   isCodeOpen: boolean;
   initialFriendCode?: string;
-  codeQuery: UseQueryResult<FriendCode, Error>;
-  isRegeneratingCode: boolean;
   isAddFriendOpen: boolean;
   lookupMutation: UseMutationResult<FriendUserSummary, Error, string>;
   createRequestMutation: UseMutationResult<FriendRequestResult, Error, string>;
@@ -72,8 +91,6 @@ export interface FriendsHubViewProps {
   onOpenSettings: () => void;
   onOpenCode: () => void;
   onCloseCode: () => void;
-  onRegenerateCode: () => void | Promise<void>;
-  onShareCode: (code: string) => void | Promise<void>;
   onOpenAddFriend: () => void;
   onCloseAddFriend: () => void;
   onLookup: (code: string) => void | Promise<void>;
@@ -86,73 +103,62 @@ export interface FriendsHubViewProps {
   onLoadMore: () => void | Promise<void>;
 }
 
-function formatChatTime(value: string | null): string {
-  if (!value) return 'No messages yet';
-  const date: Date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-}
-
-function summaryPreview(summary: ChatConversationSummary): string {
-  if (!summary.lastMessage) return 'No messages yet';
-  if (summary.lastMessage.type === 'IMAGE') return 'Photo';
-  if (summary.lastMessage.type === 'UNSENT') return 'Message unsent';
-  return summary.lastMessage.preview;
-}
-
 function summaryTitle(summary: ChatConversationSummary): string {
   return summary.type === 'EVENT' ? summary.title : summary.friend.displayName;
 }
 
-function summaryKind(summary: ChatConversationSummary): string {
-  return summary.type === 'EVENT' ? 'Event chat' : 'Direct chat';
-}
-
+/**
+ * One chat in the Chats list: the event logo or the friend's photo, the name and when the last message
+ * came, then one line of it with the unread count. Unread chats set the name and preview in `foreground`.
+ */
 function ChatSummaryRow({ summary, onOpen }: { summary: ChatConversationSummary; onOpen: () => void }): ReactElement {
-  const theme = useResolvedTheme();
+  const now: Date = useEventTime();
   const title: string = summaryTitle(summary);
-  const kind: string = summaryKind(summary);
+  const kind: string = summary.type === 'EVENT' ? 'Event chat' : 'Direct chat';
   const stateLabel: string | null =
     summary.type === 'EVENT' && summary.readOnlyReason
       ? summary.readOnlyReason === 'CHAT_DISABLED'
         ? 'Chat off'
         : 'Read only'
       : null;
-  const unreadLabel: string = summary.unreadCount > 0 ? `, ${summary.unreadCount} unread` : '';
+  const unread: boolean = summary.unreadCount > 0;
   const preview: string = summaryPreview(summary);
+  const when: string = summary.lastMessage ? formatChatAgo(summary.lastMessage.sentAt, now) : '';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${kind}${stateLabel ? `, ${stateLabel}` : ''}: ${title}${unreadLabel}`}
+      accessibilityLabel={[`${kind}: ${title}`, stateLabel, unread ? `${summary.unreadCount} unread` : null, preview]
+        .filter(Boolean)
+        .join(', ')}
       onPress={onOpen}
       className="active:opacity-70"
     >
-      <Card className="mb-sm flex-row items-center">
-        <Avatar src={summary.type === 'DIRECT' ? summary.friend.displayPicture : null} name={title} size="sm" />
-        <View className="ml-sm min-w-0 flex-1">
-          <View className="flex-row items-center justify-between gap-sm">
-            <Text className="min-w-0 flex-1 font-inter-semibold text-body-lg" numberOfLines={1}>
+      <Card className="mb-sm flex-row items-center gap-sm">
+        {summary.type === 'EVENT' ? (
+          <EventLogo event={summary} size={44} />
+        ) : (
+          <Avatar src={summary.friend.displayPicture} name={title} size="sm" />
+        )}
+        <View className="min-w-0 flex-1 gap-0.5">
+          <View className="flex-row items-center gap-sm">
+            <Text
+              className={`min-w-0 flex-1 text-body-lg ${unread ? 'font-allo-bold' : 'font-allo-semibold'}`}
+              numberOfLines={1}
+            >
               {title}
             </Text>
-            {summary.lastMessage && (
-              <Text className="text-label-sm text-muted-foreground">{formatChatTime(summary.lastMessage.sentAt)}</Text>
-            )}
+            <Text className="text-label-sm text-muted-foreground">{stateLabel ?? when}</Text>
           </View>
-          <Text className="mt-xs text-label-sm text-muted-foreground">
-            {stateLabel ? `${kind} · ${stateLabel}` : kind}
-          </Text>
-          <Text className="mt-xs min-w-0 flex-1 text-body-md text-muted-foreground" numberOfLines={2}>
-            {preview}
-          </Text>
-        </View>
-        {summary.unreadCount > 0 && (
-          <View className="ml-sm min-w-7 items-center rounded-full bg-primary px-sm py-xs">
-            <Text className="font-inter-semibold text-label-sm text-primary-foreground">
-              {summary.unreadCount > 99 ? '99+' : String(summary.unreadCount)}
+          <View className="flex-row items-center gap-sm">
+            <Text
+              className={`min-w-0 flex-1 text-body-md ${unread ? 'text-foreground' : 'text-muted-foreground'}`}
+              numberOfLines={1}
+            >
+              {preview}
             </Text>
+            <UnreadBadge count={summary.unreadCount} />
           </View>
-        )}
-        <MessageCircle className="ml-sm" size={16} color={Colors[theme].primary} />
+        </View>
       </Card>
     </Pressable>
   );
@@ -169,7 +175,7 @@ function FriendRow({ friend, onOpen }: { friend: FriendUserSummary; onOpen: () =
       <Card className="mb-sm flex-row items-center">
         <Avatar src={friend.displayPicture} name={friend.displayName} size="sm" />
         <View className="ml-sm min-w-0 flex-1">
-          <Text className="font-inter-semibold text-body-lg" numberOfLines={1}>
+          <Text className="font-allo-semibold text-body-lg" numberOfLines={1}>
             {friend.displayName}
           </Text>
           <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
@@ -212,13 +218,17 @@ function RequestRow({
       >
         <Avatar src={request.user.displayPicture} name={request.user.displayName} size="sm" />
         <View className="ml-sm min-w-0 flex-1">
-          <Text className="font-inter-semibold text-body-lg" numberOfLines={1}>
+          <Text className="font-allo-semibold text-body-lg" numberOfLines={1}>
             {request.user.displayName}
           </Text>
           <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
             @{request.user.username}
           </Text>
-          <Text className="mt-xs text-label-sm text-muted-foreground">Status: {request.status}</Text>
+          {request.status === 'PENDING' ? null : (
+            <Text className="mt-xs text-label-sm text-muted-foreground">
+              {request.status.charAt(0) + request.status.slice(1).toLowerCase().replace(/_/g, ' ')}
+            </Text>
+          )}
         </View>
       </Pressable>
       {direction === 'incoming' ? (
@@ -228,18 +238,18 @@ function RequestRow({
             disabled={isPending}
             loading={isPending}
             onPress={onAccept}
-            accessibilityHint="Accepts this incoming friend request"
+            accessibilityLabel={`Accept friend request from ${request.user.displayName}`}
           >
-            Accept friend request
+            Accept
           </Button>
           <Button
             size="sm"
             variant="outline"
             disabled={isPending}
             onPress={onReject}
-            accessibilityHint="Rejects this incoming friend request"
+            accessibilityLabel={`Reject friend request from ${request.user.displayName}`}
           >
-            Reject friend request
+            Reject
           </Button>
         </View>
       ) : (
@@ -250,9 +260,9 @@ function RequestRow({
             disabled={isPending}
             loading={isPending}
             onPress={onRevoke}
-            accessibilityHint="Revokes this outgoing friend request"
+            accessibilityLabel={`Revoke friend request to ${request.user.displayName}`}
           >
-            Revoke friend request
+            Revoke
           </Button>
         </View>
       )}
@@ -266,136 +276,44 @@ function ActiveFriends({
 }: {
   friends: FriendUserSummary[];
   onOpenProfile: (id: string) => void;
-}): ReactElement {
+}): ReactElement | null {
+  if (friends.length === 0) return null;
   return (
     <View className="mb-md">
-      <View className="mb-sm flex-row items-center">
-        <Users size={18} className="text-primary" />
-        <Text className="ml-sm font-inter-semibold text-headline-sm">Active friends</Text>
-      </View>
-      {friends.length === 0 ? (
-        <Text className="text-body-md text-muted-foreground">No friends are active right now.</Text>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-md">
-          {friends.map(
-            (friend: FriendUserSummary): ReactElement => (
-              <Pressable
-                key={friend.userId}
-                accessibilityRole="button"
-                accessibilityLabel={`Open active friend ${friend.displayName}`}
-                onPress={(): void => onOpenProfile(friend.userId)}
-                className="w-20 items-center active:opacity-70"
-              >
-                <Avatar src={friend.displayPicture} name={friend.displayName} size="md" />
-                <Text className="mt-xs text-center text-label-sm" numberOfLines={2}>
-                  {friend.displayName}
-                </Text>
-              </Pressable>
-            ),
-          )}
-        </ScrollView>
-      )}
+      <Text
+        accessibilityRole="header"
+        className="mx-md px-xs pb-xs font-allo-semibold text-label-md text-muted-foreground"
+      >
+        Active now
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-md px-md">
+        {friends.map(
+          (friend: FriendUserSummary): ReactElement => (
+            <Pressable
+              key={friend.userId}
+              accessibilityRole="button"
+              accessibilityLabel={`Open active friend ${friend.displayName}`}
+              onPress={(): void => onOpenProfile(friend.userId)}
+              className="w-14 items-center active:opacity-70"
+            >
+              <View>
+                <Avatar src={friend.displayPicture} name={friend.displayName} size="sm" />
+                <View className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background bg-primary" />
+              </View>
+              <Text className="mt-xs text-center text-label-sm" numberOfLines={1}>
+                {friend.displayName.split(' ')[0]}
+              </Text>
+            </Pressable>
+          ),
+        )}
+      </ScrollView>
     </View>
   );
 }
 
-function tryBuildFriendShareUrl(code: string | null): string | null {
-  if (!code) return null;
-  try {
-    return buildFriendShareUrl(code);
-  } catch {
-    return null;
-  }
-}
-
-function CodeModal({
-  visible,
-  query,
-  isRegenerating,
-  onClose,
-  onRegenerate,
-  onShare,
-}: {
-  visible: boolean;
-  query: UseQueryResult<FriendCode, Error>;
-  isRegenerating: boolean;
-  onClose: () => void;
-  onRegenerate: () => void | Promise<void>;
-  onShare: (code: string) => void | Promise<void>;
-}): ReactElement {
-  const insets = useSafeAreaInsets();
-  const code: string | null = query.data?.code ?? null;
-  const shareUrl: string | null = tryBuildFriendShareUrl(code);
-  const failure: Error | null = getQueryFailure(query);
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-      accessibilityViewIsModal
-    >
-      <View className="flex-1 bg-background px-md" style={{ paddingTop: insets.top + Spacing.md }}>
-        <View className="mb-lg flex-row items-center justify-between">
-          <Text className="font-inter-bold text-headline-md" accessibilityRole="header">
-            My code
-          </Text>
-          <IconButton accessibilityLabel="Close My code" onPress={onClose}>
-            <X size={20} />
-          </IconButton>
-        </View>
-        <ScrollView className="flex-1" contentContainerClassName="gap-md pb-lg">
-          {query.isLoading ? (
-            <Loading message="Loading your Friend Code" />
-          ) : failure ? (
-            <ErrorView
-              error={new Error(getFriendErrorMessage(failure, 'Unable to load your Friend Code.'))}
-              onRetry={(): void => void query.refetch()}
-            />
-          ) : code ? (
-            <View className="gap-md">
-              {shareUrl ? (
-                <ShareQrCode
-                  value={shareUrl}
-                  title="Scan to add me as a friend"
-                  details={[formatFriendCode(code), shareUrl]}
-                />
-              ) : (
-                <>
-                  <Card>
-                    <Text className="text-center text-label-md uppercase tracking-widest text-muted-foreground">
-                      Your Friend Code
-                    </Text>
-                    <Text
-                      className="mt-md text-center font-inter-bold text-headline-lg"
-                      accessibilityLabel={`Friend Code ${formatFriendCode(code)}`}
-                    >
-                      {formatFriendCode(code)}
-                    </Text>
-                  </Card>
-                  <Text accessibilityLiveRegion="polite" className="text-body-md text-muted-foreground">
-                    Link sharing is unavailable right now. You can still share your Friend Code.
-                  </Text>
-                </>
-              )}
-              <View className="gap-sm">
-                <Button variant="outline" onPress={(): void => void onShare(code)} leftIcon={<Share2 />}>
-                  {shareUrl ? 'Share code and link' : 'Share code'}
-                </Button>
-                <Button variant="secondary" loading={isRegenerating} disabled={isRegenerating} onPress={onRegenerate}>
-                  Regenerate code
-                </Button>
-              </View>
-            </View>
-          ) : (
-            <Empty message="Your Friend Code is unavailable." />
-          )}
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
-
+/**
+ * The "…" menu under the header's right edge: My code and Privacy settings.
+ */
 function getFriendRequestButtonLabel(sent: boolean, accepted: boolean): string {
   if (sent) return 'Friend request sent';
   if (accepted) return 'Friend request accepted';
@@ -430,6 +348,8 @@ function AddFriendModal({
   const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
   const [code, setCode] = useState<string>(initialCode ?? '');
+  const [codeFocused, setCodeFocused] = useState<boolean>(false);
+  const codeLook = fieldLook(theme, { focused: codeFocused });
   const target: FriendUserSummary | undefined = lookupMutation.data;
   const error: Error | null = lookupMutation.error ?? createRequestMutation.error ?? null;
   const normalizedCode: string = code.trim().replace(/[\s-]/g, '').toUpperCase();
@@ -465,26 +385,33 @@ function AddFriendModal({
           className="flex-1 px-md"
         >
           <View className="mb-lg flex-row items-center justify-between">
-            <Text className="font-inter-bold text-headline-md" accessibilityRole="header">
+            <Text className="font-allo-bold text-headline-md" accessibilityRole="header">
               Add friend
             </Text>
             <IconButton accessibilityLabel="Close Add friend" onPress={onClose}>
               <X size={20} />
             </IconButton>
           </View>
-          <Text className="mb-2 text-label-md text-foreground">Friend Code</Text>
-          <TextInput
-            accessibilityLabel="Friend Code"
-            value={code}
-            onChangeText={setCode}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={14}
-            placeholder="XXXX XXXX XXXX"
-            placeholderTextColor={Colors[theme]['muted-foreground']}
-            className="h-touch rounded-lg border border-input bg-background px-md text-input-md text-foreground"
-          />
-          <Text className="mt-1 text-label-sm text-muted-foreground">12 characters.</Text>
+          <Text className="mb-2 ml-md text-label-md text-foreground">Friend Code</Text>
+          <View
+            className={`min-h-[52px] flex-row items-center rounded-full border px-lg ${codeLook.className}`}
+            style={codeLook.style}
+          >
+            <TextInput
+              accessibilityLabel="Friend Code"
+              value={code}
+              onChangeText={setCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={14}
+              placeholder="XXXX XXXX XXXX"
+              placeholderTextColor={Colors[theme]['muted-foreground']}
+              onFocus={(): void => setCodeFocused(true)}
+              onBlur={(): void => setCodeFocused(false)}
+              className="flex-1 self-stretch text-input-md text-foreground"
+            />
+          </View>
+          <Text className="mt-1 ml-md text-label-sm text-muted-foreground">12 characters.</Text>
           <View className="mt-sm">
             <Button
               variant="outline"
@@ -513,7 +440,7 @@ function AddFriendModal({
               >
                 <Avatar src={target.displayPicture} name={target.displayName} size="md" />
                 <View className="ml-md min-w-0 flex-1">
-                  <Text className="font-inter-semibold text-body-lg" numberOfLines={1}>
+                  <Text className="font-allo-semibold text-body-lg" numberOfLines={1}>
                     {target.displayName}
                   </Text>
                   <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
@@ -540,7 +467,7 @@ function AddFriendModal({
             </Card>
           )}
           {requestNotice && (
-            <Text accessibilityLiveRegion="polite" className="mt-md text-body-md text-primary">
+            <Text accessibilityLiveRegion="polite" className="mt-md text-body-md text-primary-text">
               {requestNotice}
             </Text>
           )}
@@ -569,6 +496,9 @@ interface SegmentContentProps {
   onRetry: () => void | Promise<void>;
   onLoadMore: () => void | Promise<void>;
   requestMutationPending: boolean;
+  /** Chats the carousel shows, which the list skips. */
+  cardedIds: ReadonlySet<string>;
+  searching: boolean;
 }
 
 function getSegmentItemCount({ segment, summaries, friends, requests }: SegmentContentProps): number {
@@ -617,15 +547,31 @@ function RequestSegment({
     requestDirection === 'incoming' ? 'No incoming friend requests.' : 'No outgoing friend requests.';
   return (
     <View>
-      <SegmentControl
-        label="Friend request direction"
-        value={requestDirection}
-        options={[
-          { value: 'incoming', label: 'Incoming' },
-          { value: 'outgoing', label: 'Outgoing' },
-        ]}
-        onChange={(value: FriendRequestDirection): void => onRequestDirectionChange(value)}
-      />
+      <View
+        accessibilityRole="tablist"
+        accessibilityLabel="Friend request direction"
+        className="mb-xs flex-row gap-md px-xs"
+      >
+        {REQUEST_DIRECTIONS.map(({ value, label }): ReactElement => {
+          const selected: boolean = value === requestDirection;
+          return (
+            <Pressable
+              key={value}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={(): void => onRequestDirectionChange(value)}
+              hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
+              className="h-10 justify-center active:opacity-60"
+            >
+              <Text
+                className={`text-body-md ${selected ? 'font-allo-semibold text-foreground' : 'text-muted-foreground'}`}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
       {requests.length === 0 ? (
         <Empty message={emptyMessage} />
       ) : (
@@ -651,8 +597,9 @@ function RequestSegment({
 function FriendsSegment({
   friends,
   onOpenProfile,
-}: Pick<SegmentContentProps, 'friends' | 'onOpenProfile'>): ReactElement {
-  if (friends.length === 0) return <Empty message="You have no friends yet." />;
+  searching,
+}: Pick<SegmentContentProps, 'friends' | 'onOpenProfile' | 'searching'>): ReactElement {
+  if (friends.length === 0) return <Empty message={searching ? 'No friends match.' : 'You have no friends yet.'} />;
   return (
     <View>
       {friends.map(
@@ -670,14 +617,19 @@ function ChatSegment({
   isFetchingNextPage,
   onOpenSummary,
   onLoadMore,
+  cardedIds,
+  searching,
 }: Pick<
   SegmentContentProps,
-  'summaries' | 'hasNextPage' | 'isFetchingNextPage' | 'onOpenSummary' | 'onLoadMore'
+  'summaries' | 'hasNextPage' | 'isFetchingNextPage' | 'onOpenSummary' | 'onLoadMore' | 'cardedIds' | 'searching'
 >): ReactElement {
-  if (summaries.length === 0) return <Empty message="No chats yet." />;
+  if (summaries.length === 0) return <Empty message={searching ? 'No chats match.' : 'No chats yet.'} />;
+  const rows: ChatConversationSummary[] = summaries.filter(
+    (summary: ChatConversationSummary): boolean => !cardedIds.has(summary.conversationId),
+  );
   return (
     <View>
-      {summaries.map(
+      {rows.map(
         (summary: ChatConversationSummary): ReactElement => (
           <ChatSummaryRow key={summary.conversationId} summary={summary} onOpen={(): void => onOpenSummary(summary)} />
         ),
@@ -731,7 +683,6 @@ export function FriendsHubView({
   isFetchingNextPage,
   isCodeOpen,
   initialFriendCode,
-  codeQuery,
   isAddFriendOpen,
   lookupMutation,
   createRequestMutation,
@@ -740,13 +691,10 @@ export function FriendsHubView({
   onRequestDirectionChange,
   onOpenSummary,
   onOpenProfile,
-  isRegeneratingCode,
   isRequestActionPending,
   onOpenSettings,
   onOpenCode,
   onCloseCode,
-  onRegenerateCode,
-  onShareCode,
   onOpenAddFriend,
   onCloseAddFriend,
   onLookup,
@@ -757,91 +705,153 @@ export function FriendsHubView({
   onRefresh,
   onRetry,
   onLoadMore,
+  search,
+  onSearchChange,
+  incomingCount,
 }: FriendsHubViewProps): ReactElement {
-  const insets = useSafeAreaInsets();
+  const { contentClearance } = useTabBarInsets();
   const theme = useResolvedTheme();
+  const muted: string = Colors[theme]['muted-foreground'];
+  const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+  const now: Date = useEventTime();
+  const needle: string = search.trim().toLowerCase();
+  const { scrolled, onScroll } = useScrollEdge(needle);
+  const shownPresence: FriendUserSummary[] = needle
+    ? presence.filter((friend: FriendUserSummary): boolean =>
+        [friend.displayName, friend.username].some((name: string): boolean => name.toLowerCase().includes(needle)),
+      )
+    : presence;
+  const carousel: EventChatSummary[] = pickCarouselChats(summaries, now);
+  const cardedIds: ReadonlySet<string> = new Set(
+    carousel.map((summary: EventChatSummary): string => summary.conversationId),
+  );
   return (
     <View className="flex-1 bg-background">
       <ScreenHeader
-        title="Friends"
+        title="Chats"
+        centered
+        scrolled={scrolled}
         right={
-          <IconButton accessibilityLabel="Open Friends privacy settings" onPress={onOpenSettings}>
-            <Settings size={20} color={Colors[theme]['muted-foreground']} />
-          </IconButton>
+          <>
+            <IconButton accessibilityLabel="Add friend" onPress={onOpenAddFriend}>
+              <UserPlus size={20} color={muted} />
+            </IconButton>
+            <IconButton accessibilityLabel="More options" onPress={(): void => setIsMenuOpen(true)}>
+              <Ellipsis size={20} color={muted} />
+            </IconButton>
+          </>
         }
-      />
-      <ScrollView
-        className="flex-1 px-md"
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={(): void => void onRefresh()} />}
-        contentContainerStyle={{ paddingTop: Spacing.sm, paddingBottom: insets.bottom + Spacing.lg }}
       >
-        <View className="mb-lg flex-row gap-sm">
-          <Button size="sm" variant="outline" onPress={onOpenAddFriend} leftIcon={<UserPlus />}>
-            Add friend
-          </Button>
-          <Button size="sm" variant="secondary" onPress={onOpenCode} leftIcon={<Users />}>
-            My code
-          </Button>
+        <View className="px-md pb-sm">
+          <Glass variant="strong" className="h-touch flex-row items-center pl-md pr-xs">
+            <Search size={18} color={muted} />
+            <TextInput
+              value={search}
+              onChangeText={onSearchChange}
+              placeholder="Search event chats or friends"
+              placeholderTextColor={muted}
+              accessibilityLabel="Search event chats or friends"
+              returnKeyType="search"
+              className="ml-sm flex-1 self-stretch text-input-md text-foreground"
+            />
+            {search.length > 0 ? (
+              <IconButton
+                size="sm"
+                variant="ghost"
+                accessibilityLabel="Clear search"
+                onPress={(): void => onSearchChange('')}
+              >
+                <X size={18} color={muted} />
+              </IconButton>
+            ) : null}
+          </Glass>
         </View>
-        <ActiveFriends friends={presence} onOpenProfile={onOpenProfile} />
-        <SegmentControl
-          label="Friends hub section"
-          value={segment}
-          options={[
-            { value: 'chats', label: 'Chats' },
-            { value: 'friends', label: 'Friends' },
-            { value: 'requests', label: 'Requests' },
-          ]}
-          onChange={(value: FriendsHubViewSegment): void => onSegmentChange(value)}
-        />
-        <SegmentContent
-          segment={segment}
-          requestDirection={requestDirection}
-          summaries={summaries}
-          friends={friends}
-          requests={requests}
-          isLoading={isLoading}
-          error={error}
-          hasNextPage={hasNextPage}
-          isFetchingNextPage={isFetchingNextPage}
-          onOpenSummary={onOpenSummary}
-          onOpenProfile={onOpenProfile}
-          onRequestDirectionChange={onRequestDirectionChange}
-          onAcceptRequest={onAcceptRequest}
-          onRejectRequest={onRejectRequest}
-          onRevokeRequest={onRevokeRequest}
-          onRetry={onRetry}
-          onLoadMore={onLoadMore}
-          requestMutationPending={isRequestActionPending}
-        />
-        {requestNotice && !isAddFriendOpen && (
-          <Text accessibilityLiveRegion="polite" className="mt-md text-body-md text-primary">
-            {requestNotice}
-          </Text>
-        )}
-        <CodeModal
-          visible={isCodeOpen}
-          query={codeQuery}
-          isRegenerating={isRegeneratingCode}
-          onClose={onCloseCode}
-          onRegenerate={onRegenerateCode}
-          onShare={onShareCode}
-        />
-        <AddFriendModal
-          visible={isAddFriendOpen}
-          initialCode={initialFriendCode}
-          lookupMutation={lookupMutation}
-          createRequestMutation={createRequestMutation}
-          outgoingRequests={outgoingRequests}
-          isLoadingOutgoingRequests={isLoadingOutgoingRequests}
-          requestNotice={requestNotice}
-          onClose={onCloseAddFriend}
-          onLookup={onLookup}
-          onSendRequest={onSendRequest}
-          onOpenProfile={onOpenProfile}
-        />
+      </ScreenHeader>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={(): void => void onRefresh()}
+            colors={[Colors[theme]['primary-text']]}
+            tintColor={Colors[theme]['primary-text']}
+            progressBackgroundColor={Colors[theme].card}
+          />
+        }
+        contentContainerStyle={{ paddingTop: Spacing.xs, paddingBottom: contentClearance }}
+      >
+        <ActiveFriends friends={shownPresence} onOpenProfile={onOpenProfile} />
+        {segment === 'chats' ? <EventChatCarousel chats={carousel} onOpen={onOpenSummary} /> : null}
+        <View className="px-md">
+          <View accessibilityLabel="Chats section" className="mb-md flex-row gap-xs">
+            {HUB_SECTIONS.map(
+              ({ value, label }): ReactElement => (
+                <Chip
+                  key={value}
+                  label={label}
+                  count={value === 'requests' ? incomingCount : 0}
+                  selected={segment === value}
+                  onPress={(): void => onSegmentChange(value)}
+                />
+              ),
+            )}
+          </View>
+          <SegmentContent
+            segment={segment}
+            requestDirection={requestDirection}
+            summaries={summaries}
+            friends={friends}
+            requests={requests}
+            isLoading={isLoading}
+            error={error}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            onOpenSummary={onOpenSummary}
+            onOpenProfile={onOpenProfile}
+            onRequestDirectionChange={onRequestDirectionChange}
+            onAcceptRequest={onAcceptRequest}
+            onRejectRequest={onRejectRequest}
+            onRevokeRequest={onRevokeRequest}
+            onRetry={onRetry}
+            onLoadMore={onLoadMore}
+            requestMutationPending={isRequestActionPending}
+            cardedIds={cardedIds}
+            searching={needle !== ''}
+          />
+          {requestNotice && !isAddFriendOpen && (
+            <Text accessibilityLiveRegion="polite" className="mt-md text-body-md text-primary-text">
+              {requestNotice}
+            </Text>
+          )}
+          <MyCodeSheet visible={isCodeOpen} onClose={onCloseCode} />
+          <AddFriendModal
+            visible={isAddFriendOpen}
+            initialCode={initialFriendCode}
+            lookupMutation={lookupMutation}
+            createRequestMutation={createRequestMutation}
+            outgoingRequests={outgoingRequests}
+            isLoadingOutgoingRequests={isLoadingOutgoingRequests}
+            requestNotice={requestNotice}
+            onClose={onCloseAddFriend}
+            onLookup={onLookup}
+            onSendRequest={onSendRequest}
+            onOpenProfile={onOpenProfile}
+          />
+        </View>
       </ScrollView>
+      <HeaderMenu
+        visible={isMenuOpen}
+        onClose={(): void => setIsMenuOpen(false)}
+        items={[
+          { key: 'code', label: 'My code', icon: QrCode, onPress: onOpenCode },
+          { key: 'privacy', label: 'Privacy settings', icon: Shield, onPress: onOpenSettings },
+        ]}
+      />
     </View>
   );
 }

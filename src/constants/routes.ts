@@ -22,6 +22,8 @@ export interface RouteTable {
   /** Screens reachable without a token. */
   auth: {
     login: Href;
+    /** The login screen opened in sign-up mode. */
+    signup: Href;
     loginForFriendShare: (code: string) => Href;
     loginForGanapShare: (ganapId: string) => Href;
     loginForBusinessShare: (slug: string) => Href;
@@ -41,6 +43,7 @@ export interface RouteTable {
   };
   profileEdit: Href;
   profileSettings: Href;
+  profileBlockedUsers: Href;
   profileJoined: Href;
   businessProfile: (businessId: string, returnTo?: 'my-events') => Href;
   friendAddWithCode: (code: string) => Href;
@@ -106,6 +109,7 @@ export const Routes: RouteTable = {
 
   auth: {
     login: { pathname: '/(auth)/login' },
+    signup: { pathname: '/(auth)/login', params: { mode: 'signup' } },
     loginForFriendShare: (code: string): Href => ({
       pathname: '/(auth)/login',
       params: { returnFriendCode: code },
@@ -134,6 +138,7 @@ export const Routes: RouteTable = {
 
   profileEdit: { pathname: '/(app)/(profile)/edit' },
   profileSettings: { pathname: '/(app)/(profile)/settings' },
+  profileBlockedUsers: { pathname: '/(app)/(profile)/blocked-users' },
   profileJoined: { pathname: '/(app)/(profile)/joined' },
 
   /** Builds an authenticated organization profile route.

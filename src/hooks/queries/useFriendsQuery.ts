@@ -28,7 +28,7 @@ export type FriendsPageParam = string | undefined;
 export const friendsQueryKeys = {
   all: ['friends'] as const,
   code: () => [...friendsQueryKeys.all, 'code'] as const,
-  list: (cursor: FriendsPageParam) => [...friendsQueryKeys.all, 'list', cursor] as const,
+  list: (search: string) => [...friendsQueryKeys.all, 'list', search] as const,
   requests: (direction: FriendRequestDirection) => [...friendsQueryKeys.all, 'requests', direction] as const,
   profile: (userId: string) => [...friendsQueryKeys.all, 'profile', userId] as const,
   presence: () => [...friendsQueryKeys.all, 'presence'] as const,
@@ -99,7 +99,7 @@ function shouldRetryFriendsQuery(failureCount: number, error: Error): boolean {
  * @param enabled - Whether the current Friends segment may request data
  * @returns Infinite accepted-friend query and flattened safe summaries
  */
-export function useFriendsQuery(enabled = true): UseFriendsQueryResult {
+export function useFriendsQuery(enabled = true, search = ''): UseFriendsQueryResult {
   const token: string | null = useAuthStore((state) => state.token);
   const result: UseInfiniteQueryResult<
     InfiniteData<FriendPage<FriendUserSummary>, FriendsPageParam>,
@@ -108,15 +108,15 @@ export function useFriendsQuery(enabled = true): UseFriendsQueryResult {
     FriendPage<FriendUserSummary>,
     Error,
     InfiniteData<FriendPage<FriendUserSummary>, FriendsPageParam>,
-    readonly ['friends', 'list', FriendsPageParam],
+    readonly ['friends', 'list', string],
     FriendsPageParam
   >({
-    queryKey: friendsQueryKeys.list(undefined),
+    queryKey: friendsQueryKeys.list(search),
     queryFn: ({
       pageParam,
-    }: QueryFunctionContext<readonly ['friends', 'list', FriendsPageParam], FriendsPageParam>): Promise<
+    }: QueryFunctionContext<readonly ['friends', 'list', string], FriendsPageParam>): Promise<
       FriendPage<FriendUserSummary>
-    > => friendsAPI.listFriends({ cursor: pageParam, limit: FRIENDS_PAGE_SIZE }),
+    > => friendsAPI.listFriends({ cursor: pageParam, limit: FRIENDS_PAGE_SIZE, search }),
     initialPageParam: undefined,
     getNextPageParam: getNextFriendsPageParam,
     ...FRIENDS_QUERY_OPTIONS,

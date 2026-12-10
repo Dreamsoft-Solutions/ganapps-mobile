@@ -1,35 +1,47 @@
-import { ImagePlus, Send } from 'lucide-react-native';
+import { Ban, Flag, Undo2 } from 'lucide-react-native';
 import { type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlatList, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { ChatDateSeparator } from '@/components/chat/ChatDateSeparator';
-import { ChatImageBubble, ChatImagePreview, ChatImageViewer } from '@/components/chat/ChatImage';
-import { MessageReactionBar } from '@/components/chat/MessageReactionBar';
-import { type MessageReactionAnchor, MessageReactionOverlay } from '@/components/chat/MessageReactionOverlay';
-import { Avatar } from '@/components/common/Avatar';
+import {
+  type BubbleAnchor,
+  ChatComposer,
+  ChatComposerDock,
+  ChatFailedDraftNotice,
+  type ChatImageLoadState,
+  ChatMessageItem,
+  ChatReadOnlyNotice,
+  ChatReconnectingPill,
+  ChatThreadHeader,
+  MessageFocusMenu,
+  type MessageMenuAction,
+  useChatHeaderClearance,
+} from '@/components/chat/ChatThreadParts';
 import { Button } from '@/components/common/Button';
 import { Empty } from '@/components/common/Empty';
 import { ErrorView } from '@/components/common/Error';
-import { IconButton } from '@/components/common/IconButton';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
+import type { ModerationSheetEntry } from '@/components/moderation/ModerationActionSheet';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { CHAT_MAX_MESSAGE_LENGTH } from '@/constants/chat';
-import { Colors, Spacing } from '@/constants/theme';
-import { MIN_TOUCH_TARGET } from '@/constants/touch-target';
+import { Spacing } from '@/constants/theme';
 import type { ChatAccessLostReason, FailedDraft } from '@/hooks/useChat';
-import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { ChatConnectionState } from '@/services/chat-socket.service';
 import { showToast } from '@/store/toast.store';
-import type { ChatImageDraft, ChatMessage, EventChatSession, ReactionSummary, ReactionType } from '@/types/chat.types';
+import type { ChatImageDraft, ChatMessage, EventChatSession, ReactionType } from '@/types/chat.types';
 import { chatReadOnlyMessage } from '@/utils/chat';
 import { getChatMessageDateSeparatorLabel } from '@/utils/chat-date-groups';
+import { isChatMessageUnsendAvailable } from '@/utils/chat-engagement';
 import { getChatImageErrorMessage, isChatImageAuthorizationError } from '@/utils/chat-image';
-import { useChatKeyboardVisible } from './useChatKeyboardVisible';
+import { getChatMessageRun } from '@/utils/chat-runs';
 
 /** Props for the focused Event Chat thread. */
 export interface EventChatThreadViewProps {
   ganapTitle: string;
+  /** The Ganap's photo, for the header avatar. */
+  ganapImage?: string | null;
+  /** Opens the Ganap from the header; omit to show the title without a link. */
+  onOpenEvent?: () => void;
   /** Signed-in User's id; their own messages render on the right. `null` renders every message as another's. */
   currentUserId: string | null;
   session: EventChatSession | null;
@@ -66,8 +78,8 @@ export interface EventChatThreadViewProps {
   onRetryImage?: () => void | Promise<void>;
   /** Refetches canonical history after one signed-URL authorization failure. */
   onRefreshImage?: (messageId: string) => void | Promise<void>;
-  /** Opens report/block actions for a message, including the labelled alternative to long press. */
-  onMessageActions?: (message: ChatMessage) => void;
+  /** Opens the moderation sheet for a message on the step its menu row chose. */
+  onMessageActions?: (message: ChatMessage, entry: ModerationSheetEntry) => void;
   /** Sets or removes a reaction on a message. */
   onMessageReaction?: (message: ChatMessage, reaction: ReactionType | null) => void | Promise<void>;
   /** Message currently waiting for the server to save a reaction. */
@@ -77,22 +89,7 @@ export interface EventChatThreadViewProps {
   accessLostReason?: ChatAccessLostReason | null;
 }
 
-function formatMessageTime(sentAt: string): string {
-  const date: Date = new Date(sentAt);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
-function getMessageCopy(message: ChatMessage): string {
-  if (message.type === 'IMAGE') return 'Photo';
-  if (message.type === 'UNSENT') return 'Message unsent';
-  return message.content ?? '';
-}
-
-interface ImageLoadState {
-  refreshRequested: boolean;
-  loadFailed: boolean;
-  reloadToken: number;
-}
+type ImageLoadState = ChatImageLoadState;
 
 const INITIAL_IMAGE_LOAD_STATE: ImageLoadState = {
   refreshRequested: false,
@@ -100,257 +97,15 @@ const INITIAL_IMAGE_LOAD_STATE: ImageLoadState = {
   reloadToken: 0,
 };
 
-interface ReactionPickerState {
+interface FocusState {
   message: ChatMessage;
-  summary: ReactionSummary;
-  anchor: MessageReactionAnchor;
-}
-
-const FALLBACK_REACTION_ANCHOR: MessageReactionAnchor = {
-  x: Spacing.md,
-  y: Spacing.xl + MIN_TOUCH_TARGET,
-  width: MIN_TOUCH_TARGET,
-  height: MIN_TOUCH_TARGET,
-};
-
-/** Row, column, bubble, and reaction placement for one side of the thread. */
-interface MessageSideLayout {
-  rowClassName: string;
-  columnClassName: string;
-  bubbleClassName: string;
-  reactionAlignment: 'left' | 'right';
-}
-
-/** The signed-in User's messages sit on the right in the same `primary` bubble Direct Chat uses. */
-const OWN_MESSAGE_LAYOUT: MessageSideLayout = {
-  rowClassName: 'justify-end',
-  columnClassName: '',
-  bubbleClassName: 'bg-primary',
-  reactionAlignment: 'right',
-};
-
-/** Other attendees' messages sit on the left, beside their avatar, in a card bubble. */
-const OTHER_MESSAGE_LAYOUT: MessageSideLayout = {
-  rowClassName: 'justify-start',
-  columnClassName: 'ml-sm',
-  bubbleClassName: 'border border-border bg-card',
-  reactionAlignment: 'left',
-};
-
-interface MessageSide {
-  isMine: boolean;
-  layout: MessageSideLayout;
-  /** How labels and VoiceOver name the sender: "you" for the signed-in User. */
-  senderLabel: string;
-}
-
-function getMessageSide(message: ChatMessage, currentUserId: string | null): MessageSide {
-  const isMine: boolean = currentUserId !== null && message.senderId === currentUserId;
-  return isMine
-    ? { isMine, layout: OWN_MESSAGE_LAYOUT, senderLabel: 'you' }
-    : { isMine, layout: OTHER_MESSAGE_LAYOUT, senderLabel: message.senderUsername };
-}
-
-interface MessageBubbleContentProps {
-  message: ChatMessage;
-  isMine: boolean;
-  messageCopy: string;
-  media: ChatMessage['media'];
-  senderLabel: string;
-  imageLoadState: ImageLoadState;
-  onImageLoadError: (messageId: string, error: string) => void;
-  onRetryImageLoad: (messageId: string) => void;
+  anchor: BubbleAnchor;
+  bubble: ReactElement;
 }
 
 /**
- * Sender name, body, and time inside one bubble. Own messages drop the name
- * and switch to `primary-foreground` text to sit on the `primary` fill.
- */
-function MessageBubbleContent({
-  message,
-  isMine,
-  messageCopy,
-  media,
-  senderLabel,
-  imageLoadState,
-  onImageLoadError,
-  onRetryImageLoad,
-}: MessageBubbleContentProps): ReactElement {
-  return (
-    <>
-      {!isMine && <Text className="font-inter-semibold text-label-md">{message.senderUsername}</Text>}
-      {media ? (
-        <ChatImageBubble
-          media={media}
-          senderUsername={senderLabel}
-          reloadToken={imageLoadState.reloadToken}
-          loadFailed={imageLoadState.loadFailed}
-          onLoadError={(error: string): void => onImageLoadError(message.id, error)}
-          onRetry={(): void => onRetryImageLoad(message.id)}
-        />
-      ) : (
-        <Text className={`text-body-md ${isMine ? 'text-primary-foreground' : 'mt-xs'}`}>{messageCopy}</Text>
-      )}
-      <Text className={`mt-xs text-label-sm ${isMine ? 'text-primary-foreground' : 'text-muted-foreground'}`}>
-        {formatMessageTime(message.sentAt)}
-      </Text>
-    </>
-  );
-}
-
-function MessageRow({
-  message,
-  currentUserId,
-  onMessageActions,
-  onOpenReactionPicker,
-  onMessageReaction,
-  reactionPendingMessageId,
-  canReact,
-  imageLoadState,
-  onImageLoadError,
-  onRetryImageLoad,
-}: {
-  message: ChatMessage;
-  currentUserId: string | null;
-  onMessageActions: (message: ChatMessage) => void;
-  onOpenReactionPicker: (message: ChatMessage, anchor: MessageReactionAnchor, measured: boolean) => void;
-  onMessageReaction?: (message: ChatMessage, reaction: ReactionType | null) => void | Promise<void>;
-  reactionPendingMessageId: string | null;
-  canReact: boolean;
-  imageLoadState: ImageLoadState;
-  onImageLoadError: (messageId: string, error: string) => void;
-  onRetryImageLoad: (messageId: string) => void;
-}): ReactElement {
-  const messageRef = useRef<View>(null);
-  const [photoOpen, setPhotoOpen] = useState<boolean>(false);
-  const { isMine, layout, senderLabel }: MessageSide = getMessageSide(message, currentUserId);
-  const messageCopy: string = getMessageCopy(message);
-  const hasImage: boolean = message.type === 'IMAGE' && message.media !== null && message.media !== undefined;
-  const media = hasImage ? message.media : null;
-  const reactionSummary: ReactionSummary | null = message.type === 'UNSENT' ? null : (message.reactionSummary ?? null);
-  const canOpenReactionPicker: boolean = canReact && message.type !== 'UNSENT' && onMessageReaction !== undefined;
-  const hasReactionBadges: boolean = reactionSummary?.counts.some((reaction): boolean => reaction.count > 0) ?? false;
-  const hasReactionControls: boolean = canOpenReactionPicker || hasReactionBadges;
-  const accessibilityHint: string = canOpenReactionPicker
-    ? 'Long press for message actions; use Add reaction to react'
-    : 'Long press to open message actions';
-  const messageLabel: string = media
-    ? `Photo sent by ${senderLabel}, ${media.width} by ${media.height} pixels`
-    : `${messageCopy} from ${senderLabel}`;
-  const requestReactionPicker = (): void => {
-    if (!canOpenReactionPicker) return;
-    const target: View | null = messageRef.current;
-    onOpenReactionPicker(message, FALLBACK_REACTION_ANCHOR, false);
-    if (!target) {
-      return;
-    }
-    target.measureInWindow((x: number, y: number, width: number, height: number): void => {
-      if (width > 0 && height > 0) onOpenReactionPicker(message, { x, y, width, height }, true);
-    });
-  };
-  return (
-    <View className={`mb-md flex-row items-end px-md ${layout.rowClassName}`}>
-      {!isMine && <Avatar src={message.senderDisplayPicture} name={message.senderUsername} size="xs" />}
-      <View className={`min-w-[30%] max-w-[82%] ${layout.columnClassName}`}>
-        <View
-          className="relative min-w-0 flex-1"
-          style={{ paddingBottom: hasReactionControls ? (MIN_TOUCH_TARGET - Spacing.xs) / 2 : 0 }}
-        >
-          <Pressable
-            ref={messageRef}
-            onLongPress={(): void => onMessageActions(message)}
-            onPress={
-              media
-                ? (): void => {
-                    setPhotoOpen(true);
-                  }
-                : undefined
-            }
-            delayLongPress={350}
-            accessibilityRole="button"
-            accessibilityLabel={messageLabel}
-            accessibilityHint={accessibilityHint}
-            className={`min-w-0 flex-1 rounded-xl px-md py-sm active:opacity-70 ${layout.bubbleClassName}`}
-          >
-            <MessageBubbleContent
-              message={message}
-              isMine={isMine}
-              messageCopy={messageCopy}
-              media={media}
-              senderLabel={senderLabel}
-              imageLoadState={imageLoadState}
-              onImageLoadError={onImageLoadError}
-              onRetryImageLoad={onRetryImageLoad}
-            />
-          </Pressable>
-          {media && (
-            <ChatImageViewer
-              visible={photoOpen}
-              media={media}
-              senderUsername={senderLabel}
-              reloadToken={imageLoadState.reloadToken}
-              loadFailed={imageLoadState.loadFailed}
-              onLoadError={(error: string): void => onImageLoadError(message.id, error)}
-              onRetry={(): void => onRetryImageLoad(message.id)}
-              onClose={(): void => setPhotoOpen(false)}
-            />
-          )}
-          <MessageReactionBar
-            summary={reactionSummary}
-            presentation="summary"
-            alignment={layout.reactionAlignment}
-            isPending={reactionPendingMessageId === message.id}
-            isDisabled={!canReact || reactionPendingMessageId !== null}
-            onRequestReactionPicker={canOpenReactionPicker ? requestReactionPicker : undefined}
-            onSelect={(reaction: ReactionType | null): void => {
-              if (canReact && onMessageReaction) void onMessageReaction(message, reaction);
-            }}
-          />
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function FailedDraftRow({
-  draft,
-  onRetry,
-  onDiscard,
-  canRetry,
-}: {
-  draft: FailedDraft;
-  canRetry: boolean;
-  onRetry: () => void | Promise<void>;
-  onDiscard: () => void;
-}): ReactElement {
-  return (
-    <View className="mb-sm rounded-lg border border-destructive bg-background p-sm">
-      <Text className="text-body-md text-destructive">Message could not be sent.</Text>
-      <Text className="mt-xs text-body-md" numberOfLines={3}>
-        {draft.content}
-      </Text>
-      <View className="mt-sm flex-row gap-sm">
-        {canRetry && (
-          <Button
-            size="sm"
-            variant="outline"
-            onPress={(): void => {
-              void onRetry();
-            }}
-          >
-            Retry message
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" onPress={onDiscard}>
-          Discard message
-        </Button>
-      </View>
-    </View>
-  );
-}
-
-/**
- * Presents newest messages at the bottom and keeps failed sends explicit.
+ * Presents newest messages at the bottom and keeps failed sends explicit, on the Ganapps Glass thread: a
+ * floating header, solid bubbles grouped into runs, the long-press focus menu and the three-piece composer.
  * There is intentionally no Seen label or per-message read indicator.
  *
  * @param props - Session, history, composer, and navigation callbacks
@@ -359,6 +114,8 @@ function FailedDraftRow({
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: The thread intentionally branches across guarded, loading, read-only, and composer states.
 export function EventChatThreadView({
   ganapTitle,
+  ganapImage = null,
+  onOpenEvent,
   currentUserId,
   session,
   messages,
@@ -390,13 +147,11 @@ export function EventChatThreadView({
   accessLost,
   accessLostReason = null,
 }: EventChatThreadViewProps): ReactElement {
-  const theme = useResolvedTheme();
-  const insets = useSafeAreaInsets();
-  const isKeyboardVisible = useChatKeyboardVisible();
-  const composerBottomPadding: number = isKeyboardVisible ? Spacing.sm : insets.bottom + Spacing.sm;
+  const headerClearance: number = useChatHeaderClearance();
   const [draftText, setDraftText] = useState('');
+  const [dockHeight, setDockHeight] = useState<number>(Spacing.touch * 2);
   const [imageLoadStates, setImageLoadStates] = useState<Record<string, ImageLoadState>>({});
-  const [reactionPicker, setReactionPicker] = useState<ReactionPickerState | null>(null);
+  const [focus, setFocus] = useState<FocusState | null>(null);
   const imageRefreshIds = useRef<Set<string>>(new Set<string>());
   const isReadOnly: boolean = Boolean(session?.canRead && !session.canSend);
   const canReact: boolean = session?.canSend === true && onMessageReaction !== undefined;
@@ -470,23 +225,57 @@ export function EventChatThreadView({
     });
   }, []);
 
-  const handleOpenReactionPicker = (message: ChatMessage, anchor: MessageReactionAnchor, measured: boolean): void => {
-    const summary: ReactionSummary | null =
-      message.type === 'UNSENT' ? null : (message.reactionSummary ?? { counts: [], myReaction: null, total: 0 });
-    if (!canReact || !summary) return;
-    if (measured) {
-      setReactionPicker((current: ReactionPickerState | null): ReactionPickerState | null =>
-        current?.message.id === message.id ? { ...current, anchor } : current,
-      );
+  const isMineMessage = (message: ChatMessage): boolean => currentUserId !== null && message.senderId === currentUserId;
+
+  const react = (message: ChatMessage, reaction: ReactionType | null): void => {
+    if (canReact && onMessageReaction) void onMessageReaction(message, reaction);
+  };
+
+  const menuActions = (message: ChatMessage): MessageMenuAction[] => {
+    if (message.type === 'UNSENT') return [];
+    if (isMineMessage(message)) {
+      return isChatMessageUnsendAvailable(message, currentUserId, session?.canSend === true)
+        ? [
+            {
+              label: 'Unsend',
+              icon: Undo2,
+              destructive: true,
+              onPress: (): void => onMessageActions(message, 'unsend-confirm'),
+            },
+          ]
+        : [];
+    }
+    return [
+      {
+        label: 'Report message',
+        icon: Flag,
+        destructive: true,
+        onPress: (): void => onMessageActions(message, 'reasons'),
+      },
+      {
+        label: 'Block user',
+        icon: Ban,
+        destructive: true,
+        onPress: (): void => onMessageActions(message, 'block-confirm'),
+      },
+    ];
+  };
+
+  const send = (): void => {
+    if (imageDraft) {
+      if (imageDraft.status === 'retryable-failure') void onRetryImage();
+      else if (imageDraft.status === 'ready') void onSendImage();
       return;
     }
-    setReactionPicker({ message, summary, anchor });
+    const content: string = draftText;
+    setDraftText('');
+    void onSend(content);
   };
 
   if (accessLost) {
     return (
       <View className="flex-1 items-center justify-center bg-background p-xl">
-        <Text className="mb-sm text-center font-inter-semibold text-headline-sm" accessibilityRole="header">
+        <Text className="mb-sm text-center font-allo-semibold text-headline-sm" accessibilityRole="header">
           {accessLostReason === 'FEATURE_DISABLED'
             ? "Event chat isn't available right now"
             : 'Event Chat access is no longer available'}
@@ -503,13 +292,11 @@ export function EventChatThreadView({
     );
   }
 
-  const header: ReactElement = (
-    <ScreenHeader title={ganapTitle || 'Event Chat'} onBack={onBack} backHint="Returns to Event Hub" bordered />
-  );
+  const title: string = ganapTitle || 'Event Chat';
   if ((isLoading || error) && messages.length === 0) {
     return (
       <View className="flex-1 bg-background">
-        {header}
+        <ScreenHeader title={title} onBack={onBack} backHint="Returns to Event Hub" />
         {isLoading ? (
           <Loading message="Loading event chat" />
         ) : (
@@ -519,94 +306,99 @@ export function EventChatThreadView({
     );
   }
 
+  const hasMessages: boolean = messages.length > 0;
+
   return (
     <KeyboardAvoidingView
       className="flex-1 bg-background"
       behavior="padding"
       keyboardVerticalOffset={Platform.OS === 'ios' ? Spacing.lg : 0}
     >
-      {header}
-
-      {connectionState !== 'connected' && messages.length > 0 && (
-        <View className="border-b border-border bg-muted px-md py-xs">
-          <Text className="text-center text-label-md text-muted-foreground">Reconnecting to Event Chat…</Text>
-        </View>
-      )}
-
-      <FlatList
-        data={messages}
-        inverted={messages.length > 0}
-        testID="event-chat-messages"
-        keyExtractor={(message: ChatMessage): string => message.id}
-        renderItem={({ item, index }: { item: ChatMessage; index: number }): ReactElement => {
-          const dateSeparatorLabel: string | null = getChatMessageDateSeparatorLabel(item, messages[index + 1]);
-          return (
-            <View>
-              {dateSeparatorLabel !== null && <ChatDateSeparator label={dateSeparatorLabel} />}
-              <MessageRow
-                message={item}
-                currentUserId={currentUserId}
-                onMessageActions={onMessageActions}
-                onOpenReactionPicker={handleOpenReactionPicker}
-                onMessageReaction={onMessageReaction}
-                reactionPendingMessageId={reactionPendingMessageId}
-                canReact={canReact}
-                imageLoadState={imageLoadStates[item.id] ?? INITIAL_IMAGE_LOAD_STATE}
-                onImageLoadError={handleImageLoadError}
-                onRetryImageLoad={handleRetryImageLoad}
-              />
-            </View>
-          );
-        }}
-        ListEmptyComponent={
-          <Empty message={isReadOnly ? 'No messages yet.' : 'No messages yet. Start the conversation.'} />
-        }
-        ListHeaderComponent={
-          hasNextPage ? (
-            <View className="items-center py-sm">
-              <Button
-                size="sm"
-                variant="outline"
-                loading={isFetchingNextPage}
-                onPress={(): void => {
-                  void onLoadMore();
-                }}
-              >
-                Load older messages
-              </Button>
-            </View>
-          ) : null
-        }
-        contentContainerStyle={{ paddingTop: Spacing.md, paddingBottom: Spacing.md, flexGrow: 1 }}
-        onEndReached={(): void => {
-          if (hasNextPage && !isFetchingNextPage) void onLoadMore();
-        }}
-        onEndReachedThreshold={0.2}
-      />
-
-      {reactionPicker && onMessageReaction && (
-        <MessageReactionOverlay
-          visible
-          anchor={reactionPicker.anchor}
-          summary={reactionPicker.summary}
-          isPending={reactionPendingMessageId === reactionPicker.message.id}
-          isDisabled={reactionPendingMessageId !== null}
-          onClose={(): void => setReactionPicker(null)}
-          onSelect={(reaction: ReactionType | null): void => {
-            const selectedMessage: ChatMessage = reactionPicker.message;
-            setReactionPicker(null);
-            void onMessageReaction(selectedMessage, reaction);
+      <View className="flex-1">
+        <FlatList
+          data={messages}
+          inverted={hasMessages}
+          testID="event-chat-messages"
+          keyExtractor={(message: ChatMessage): string => message.id}
+          keyboardDismissMode="interactive"
+          renderItem={({ item, index }: { item: ChatMessage; index: number }): ReactElement => {
+            const dateSeparatorLabel: string | null = getChatMessageDateSeparatorLabel(item, messages[index + 1]);
+            const isMine: boolean = isMineMessage(item);
+            const hasMenu: boolean = item.type !== 'UNSENT' && (canReact || menuActions(item).length > 0);
+            return (
+              <View>
+                {dateSeparatorLabel !== null && <ChatDateSeparator label={dateSeparatorLabel} />}
+                <ChatMessageItem
+                  message={item}
+                  isMine={isMine}
+                  run={getChatMessageRun(messages, index)}
+                  showSender={!isMine}
+                  showTime={isMine}
+                  imageLoadState={imageLoadStates[item.id] ?? INITIAL_IMAGE_LOAD_STATE}
+                  onImageLoadError={handleImageLoadError}
+                  onRetryImageLoad={handleRetryImageLoad}
+                  canReact={canReact && reactionPendingMessageId === null}
+                  isReactionPending={reactionPendingMessageId === item.id}
+                  onReact={react}
+                  onOpenMenu={
+                    hasMenu
+                      ? (message: ChatMessage, anchor: BubbleAnchor, bubble: ReactElement): void =>
+                          setFocus({ message, anchor, bubble })
+                      : undefined
+                  }
+                />
+              </View>
+            );
           }}
+          ListEmptyComponent={
+            <Empty message={isReadOnly ? 'No messages yet.' : 'No messages yet. Start the conversation.'} />
+          }
+          ListFooterComponent={
+            hasNextPage ? (
+              <View className="items-center py-sm">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={isFetchingNextPage}
+                  onPress={(): void => {
+                    void onLoadMore();
+                  }}
+                >
+                  Load older messages
+                </Button>
+              </View>
+            ) : null
+          }
+          contentContainerStyle={{
+            paddingTop: hasMessages ? dockHeight + Spacing.sm : headerClearance,
+            paddingBottom: hasMessages ? headerClearance : dockHeight + Spacing.sm,
+            flexGrow: 1,
+          }}
+          onEndReached={(): void => {
+            if (hasNextPage && !isFetchingNextPage) void onLoadMore();
+          }}
+          onEndReachedThreshold={0.2}
         />
-      )}
 
-      {failedDrafts.length > 0 && (
-        <View className="border-t border-border px-md pt-sm">
+        <ChatThreadHeader
+          title={title}
+          subtitle="Event Chat"
+          avatarSrc={ganapImage}
+          onBack={onBack}
+          backHint="Returns to Event Hub"
+          onOpenSubject={onOpenEvent}
+          subjectHint="Opens the event"
+        />
+        {connectionState !== 'connected' && hasMessages ? (
+          <ChatReconnectingPill label="Reconnecting to Event Chat…" />
+        ) : null}
+
+        <ChatComposerDock onHeight={setDockHeight}>
           {failedDrafts.map(
             (draft: FailedDraft): ReactElement => (
-              <FailedDraftRow
+              <ChatFailedDraftNotice
                 key={draft.clientMessageId}
-                draft={draft}
+                content={draft.content}
                 canRetry={session?.canSend === true}
                 onRetry={(): void => {
                   void onRetryDraft(draft.clientMessageId);
@@ -615,96 +407,47 @@ export function EventChatThreadView({
               />
             ),
           )}
-        </View>
-      )}
-
-      {isReadOnly ? (
-        <View className="border-t border-border px-md py-md" style={{ paddingBottom: insets.bottom + Spacing.sm }}>
-          <Text
-            className="text-center text-body-md text-muted-foreground"
-            accessibilityRole="text"
-            accessibilityLiveRegion="polite"
-          >
-            {chatReadOnlyMessage(session?.readOnlyReason)}
-          </Text>
-        </View>
-      ) : session?.canSend ? (
-        <View
-          testID="event-chat-composer"
-          className="border-t border-border px-md pt-sm"
-          style={{ paddingBottom: composerBottomPadding }}
-        >
-          {imageDraft && <ChatImagePreview draft={imageDraft} onRemove={onRemoveImage} />}
-          <Text nativeID="event-chat-composer-label" className="mb-xs font-inter-semibold text-label-md">
-            Message
-          </Text>
-          <View className="flex-row items-end gap-sm">
-            {draftText.length === 0 && (
-              <IconButton
-                accessibilityLabel="Add image"
-                accessibilityHint="Opens the existing photo library to select one image"
-                disabled={isSending || imageDraft !== null || isPreparingImage}
-                onPress={(): void => {
-                  void onPickImage();
-                }}
-                size="md"
-                variant="default"
-              >
-                {isPreparingImage ? (
-                  <ActivityIndicator color={Colors[theme].foreground} accessibilityLabel="Preparing photo" />
-                ) : ImagePlus ? (
-                  <ImagePlus size={20} color={Colors[theme].foreground} />
-                ) : (
-                  <Text accessible={false} className="text-lg text-foreground">
-                    ＋
-                  </Text>
-                )}
-              </IconButton>
-            )}
-            <TextInput
-              accessibilityLabel="Message"
-              accessibilityHint={`Enter a text message up to ${CHAT_MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters`}
-              aria-labelledby="event-chat-composer-label"
-              multiline
-              maxLength={CHAT_MAX_MESSAGE_LENGTH}
-              value={draftText}
+          {isReadOnly ? (
+            <ChatReadOnlyNotice message={chatReadOnlyMessage(session?.readOnlyReason)} />
+          ) : session?.canSend ? (
+            <ChatComposer
+              testID="event-chat-composer"
+              text={draftText}
               onChangeText={setDraftText}
-              editable={!isSending}
-              textAlignVertical="top"
-              placeholder="Write a message"
-              placeholderTextColor={Colors[theme]['muted-foreground']}
-              className="max-h-20 min-h-touch flex-1 rounded-lg border border-input bg-background px-md py-sm text-body-md text-foreground"
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={imageDraft ? 'Send image' : 'Send message'}
-              accessibilityHint={imageDraft ? 'Sends the selected image as a separate chat message' : undefined}
-              accessibilityState={{ disabled: sendDisabled, busy: isSending }}
-              disabled={sendDisabled}
-              onPress={(): void => {
-                if (imageDraft) {
-                  if (imageDraft.status === 'retryable-failure') {
-                    void onRetryImage();
-                  } else if (imageDraft.status === 'ready') {
-                    void onSendImage();
-                  }
-                  return;
-                }
-                const content: string = draftText;
-                setDraftText('');
-                void onSend(content);
+              inputHint={`Enter a text message up to ${CHAT_MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters`}
+              maxLength={CHAT_MAX_MESSAGE_LENGTH}
+              imageDraft={imageDraft}
+              isPreparingImage={isPreparingImage}
+              isSending={isSending}
+              sendDisabled={sendDisabled}
+              onPickImage={(): void => {
+                void onPickImage();
               }}
-              className="h-touch w-touch items-center justify-center rounded-full bg-primary disabled:opacity-50"
-            >
-              {isSending ? (
-                <ActivityIndicator color={Colors[theme]['primary-foreground']} />
-              ) : (
-                <Send size={18} color={Colors[theme]['primary-foreground']} />
-              )}
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
+              onRemoveImage={onRemoveImage}
+              onSend={send}
+            />
+          ) : null}
+        </ChatComposerDock>
+
+        {focus ? (
+          <MessageFocusMenu
+            anchor={focus.anchor}
+            isMine={isMineMessage(focus.message)}
+            bubble={focus.bubble}
+            reactions={
+              canReact
+                ? {
+                    mine: focus.message.reactionSummary?.myReaction ?? null,
+                    isPending: reactionPendingMessageId !== null,
+                    onSelect: (reaction: ReactionType | null): void => react(focus.message, reaction),
+                  }
+                : null
+            }
+            actions={menuActions(focus.message)}
+            onClose={(): void => setFocus(null)}
+          />
+        ) : null}
+      </View>
     </KeyboardAvoidingView>
   );
 }

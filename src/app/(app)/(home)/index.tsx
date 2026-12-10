@@ -8,14 +8,17 @@ import Mapbox, {
   RasterDemSource,
   Terrain,
 } from '@rnmapbox/maps';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import type { ComponentRef, ReactElement } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, View } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import { type LayoutChangeEvent, Platform, View } from 'react-native';
+import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
+import { Glass } from '@/components/common/Glass';
+import { GlassBackdropTarget, NoGlassBackdrop, useGlassBackdropControls } from '@/components/common/GlassBackdrop';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
 import { ClusteredGanapMarkers } from '@/components/map/ClusteredGanapMarkers';
@@ -28,8 +31,10 @@ import { MAX_MAP_PITCH, MapViewControls } from '@/components/map/MapViewControls
 import { ReducedAccuracyNotice } from '@/components/map/ReducedAccuracyNotice';
 import { TagChips } from '@/components/map/TagChips';
 import { Routes } from '@/constants/routes';
+import { BorderRadius, Spacing } from '@/constants/theme';
 import { useGanapDiscovery } from '@/hooks/useGanapDiscovery';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import type { Coords } from '@/services/location.service';
 import type { GanapListItem } from '@/types/ganap.types';
 import {
@@ -56,9 +61,13 @@ const MAPBOX_TOKEN: string = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '';
 const ILOILO_CITY_CENTER: [number, number] = [122.5621, 10.7202];
 const CITY_ZOOM = 12;
 const LOCATION_SELECTION_ZOOM: number = 16.5;
-const LOCATION_SELECTION_PITCH: number = 80;
+const LOCATION_SELECTION_PITCH: number = 40;
 const OVERHEAD_PITCH: number = 0;
 const MAP_FEATURE_PRESS_GUARD_MS: number = 150;
+/** How long new pins take to finish their entrance before the glass captures them. */
+const PIN_SETTLE_MS: number = 450;
+/** Sheet travel, in dp, between glass re-measures while the sheet carries the map controls. */
+const SHEET_REMEASURE_STEP: number = 8;
 const FEATURE_PRESS_PROPAGATION_WINDOW_MS: number = 75;
 const TERRAIN_SOURCE_ID = 'ganapps-map-terrain-dem';
 const TERRAIN_SOURCE_URL = 'mapbox://mapbox.mapbox-terrain-dem-v1';
@@ -214,14 +223,6 @@ function BuildingExtrusions({
     />
   );
 }
-/**
- * How much of the map the feed sheet covers at rest.
- *
- * Camera padding and anything floating over the map both have to clear it. The
- * tab bar is not included: a custom `tabBar` is a flex sibling of the screens
- * container, so this screen already ends at the top of the bar.
- */
-const MAP_OVERLAY_BOTTOM: number = FEED_SHEET_PEEK_HEIGHT;
 
 /**
  * Home screen for authenticated users.
@@ -231,6 +232,10 @@ const MAP_OVERLAY_BOTTOM: number = FEED_SHEET_PEEK_HEIGHT;
  * event list sheet. The sheet shows a selected pin or cluster, or the Nearby
  * list while Nearby is on; closing a Nearby list turns Nearby off.
  *
+ * The tab bar island floats over the map, so the sheet rests just above it, and the camera
+ * padding and the bottom controls clear both the island and the sheet's peek. The Mapbox logo and
+ * attribution sit under the chips, so the bottom controls can rest just above the island.
+ *
  * @returns The map home screen
  */
 export default function HomeScreen(): ReactElement {
@@ -239,6 +244,11 @@ export default function HomeScreen(): ReactElement {
   const sheetPosition = useSharedValue<number>(-1);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { dockTop } = useTabBarInsets();
+  const sheetBottomInset: number = dockTop + Spacing.xs;
+  const mapOverlayBottom: number = FEED_SHEET_PEEK_HEIGHT + sheetBottomInset;
+  /** The Mapbox logo and attribution sit under the chips; iOS already offsets ornaments by the top safe area. */
+  const ornamentTop: number = (Platform.OS === 'ios' ? 0 : insets.top) + MAP_OVERLAY_TOP;
   const discovery = useGanapDiscovery();
   const { search, setSearch, tag, setTag, tags, map, feed, nearby } = discovery;
   const { items, isLoading, isError, failure, refetch } = map;
@@ -286,6 +296,13 @@ export default function HomeScreen(): ReactElement {
   const [selectedClusterIndex, setSelectedClusterIndex] = useState<GanapClusterIndex | null>(null);
 
   const clusterIndex = useMemo(() => createGanapClusterIndex(items), [items]);
+  const [isMapFocused, setIsMapFocused] = useState<boolean>(true);
+  useFocusEffect(
+    useCallback((): (() => void) => {
+      setIsMapFocused(true);
+      return (): void => setIsMapFocused(false);
+    }, []),
+  );
   const visibleFeatures = useMemo(() => getVisibleMapFeatures(clusterIndex, viewport), [clusterIndex, viewport]);
 
   const activeCluster: GanapClusterFeature | null = selectedClusterIndex === clusterIndex ? selectedCluster : null;
@@ -302,7 +319,7 @@ export default function HomeScreen(): ReactElement {
     (coords: Coords): void => {
       const padding: CameraPadding = {
         paddingTop: insets.top + MAP_OVERLAY_TOP,
-        paddingBottom: MAP_OVERLAY_BOTTOM,
+        paddingBottom: mapOverlayBottom,
         paddingLeft: 0,
         paddingRight: 0,
       };
@@ -320,7 +337,7 @@ export default function HomeScreen(): ReactElement {
         padding,
       });
     },
-    [insets.top],
+    [insets.top, mapOverlayBottom],
   );
 
   useEffect((): void => {
@@ -347,6 +364,12 @@ export default function HomeScreen(): ReactElement {
     })();
   }, [centreOnUser, nearby.refresh, nearby.toggle, userCoords]);
 
+  const backdrop = useGlassBackdropControls();
+  const liveGlass: boolean = backdrop?.enabled ?? false;
+  const captureBackdrop = useCallback((): void => {
+    backdrop?.capture();
+  }, [backdrop]);
+
   const handleMapReady = useCallback((): void => {
     setIsMapReady(true);
   }, []);
@@ -355,33 +378,57 @@ export default function HomeScreen(): ReactElement {
     setMapStyleRevision((revision: number): number => revision + 1);
   }, []);
 
-  const handleMapIdle = useCallback((state: MapState): void => {
-    setCameraPitch(Math.round(state.properties.pitch));
-    const zoom: number = state.properties.zoom;
-    mapZoomRef.current = zoom;
-    cameraViewRef.current = getCameraViewSnapshot(state, cameraViewRef.current.padding);
-    isClusterZoomPendingRef.current = false;
-    setViewport(
-      mapStateToViewport({
-        bounds: state.properties.bounds,
-        zoom,
-      }),
-    );
-  }, []);
+  const handleMapIdle = useCallback(
+    (state: MapState): void => {
+      captureBackdrop();
+      setCameraPitch(Math.round(state.properties.pitch));
+      const zoom: number = state.properties.zoom;
+      mapZoomRef.current = zoom;
+      cameraViewRef.current = getCameraViewSnapshot(state, cameraViewRef.current.padding);
+      isClusterZoomPendingRef.current = false;
+      setViewport(
+        mapStateToViewport({
+          bounds: state.properties.bounds,
+          zoom,
+        }),
+      );
+    },
+    [captureBackdrop],
+  );
 
-  const handleCameraChanged = useCallback((state: MapState): void => {
-    if (state.gestures.isGestureActive) setCameraPitch(Math.round(state.properties.pitch));
-    const nextViewport: MapViewport = mapStateToViewport({
-      bounds: state.properties.bounds,
-      zoom: state.properties.zoom,
-    });
-    setViewport((current: MapViewport): MapViewport => (current.zoom === nextViewport.zoom ? current : nextViewport));
-    mapZoomRef.current = state.properties.zoom;
-    cameraViewRef.current = getCameraViewSnapshot(state, cameraViewRef.current.padding);
-    if (isSelectionActiveRef.current && state.gestures.isGestureActive) {
-      hasUserGestureDuringSelectionRef.current = true;
-    }
-  }, []);
+  const remeasureBackdrop = useCallback((): void => {
+    backdrop?.remeasure();
+  }, [backdrop]);
+
+  useAnimatedReaction(
+    (): number => Math.round(sheetPosition.value / SHEET_REMEASURE_STEP),
+    (step: number, previous: number | null): void => {
+      if (step !== previous) scheduleOnRN(remeasureBackdrop);
+    },
+  );
+
+  useEffect((): (() => void) => {
+    const timer = setTimeout(captureBackdrop, PIN_SETTLE_MS);
+    return (): void => clearTimeout(timer);
+  }, [captureBackdrop, visibleFeatures]);
+
+  const handleCameraChanged = useCallback(
+    (state: MapState): void => {
+      captureBackdrop();
+      if (state.gestures.isGestureActive) setCameraPitch(Math.round(state.properties.pitch));
+      const nextViewport: MapViewport = mapStateToViewport({
+        bounds: state.properties.bounds,
+        zoom: state.properties.zoom,
+      });
+      setViewport((current: MapViewport): MapViewport => (current.zoom === nextViewport.zoom ? current : nextViewport));
+      mapZoomRef.current = state.properties.zoom;
+      cameraViewRef.current = getCameraViewSnapshot(state, cameraViewRef.current.padding);
+      if (isSelectionActiveRef.current && state.gestures.isGestureActive) {
+        hasUserGestureDuringSelectionRef.current = true;
+      }
+    },
+    [captureBackdrop],
+  );
 
   const beginSelection = useCallback((): void => {
     if (mapPressTimeoutRef.current !== null) {
@@ -412,7 +459,7 @@ export default function HomeScreen(): ReactElement {
       setCameraPitch(pitch);
       const padding: CameraPadding = {
         paddingTop: insets.top + MAP_OVERLAY_TOP,
-        paddingBottom: MAP_OVERLAY_BOTTOM,
+        paddingBottom: mapOverlayBottom,
         paddingLeft: 0,
         paddingRight: 0,
       };
@@ -431,7 +478,7 @@ export default function HomeScreen(): ReactElement {
         padding,
       });
     },
-    [insets.top],
+    [insets.top, mapOverlayBottom],
   );
 
   const handleGanapPress = useCallback(
@@ -444,7 +491,7 @@ export default function HomeScreen(): ReactElement {
       const zoom: number = Math.max(mapZoomRef.current, LOCATION_SELECTION_ZOOM);
       const padding: CameraPadding = {
         paddingTop: insets.top + MAP_OVERLAY_TOP,
-        paddingBottom: MAP_OVERLAY_BOTTOM,
+        paddingBottom: mapOverlayBottom,
         paddingLeft: 0,
         paddingRight: 0,
       };
@@ -463,7 +510,7 @@ export default function HomeScreen(): ReactElement {
         padding,
       });
     },
-    [beginSelection, insets.top],
+    [beginSelection, insets.top, mapOverlayBottom],
   );
 
   const handleClusterPress = useCallback(
@@ -565,7 +612,7 @@ export default function HomeScreen(): ReactElement {
       setCameraPitch(OVERHEAD_PITCH);
       const padding: CameraPadding = {
         paddingTop: insets.top + MAP_OVERLAY_TOP,
-        paddingBottom: MAP_OVERLAY_BOTTOM,
+        paddingBottom: mapOverlayBottom,
         paddingLeft: 0,
         paddingRight: 0,
       };
@@ -584,7 +631,7 @@ export default function HomeScreen(): ReactElement {
         padding,
       });
     },
-    [handleClearSelection, insets.top],
+    [handleClearSelection, insets.top, mapOverlayBottom],
   );
 
   const handlePitchChange = useCallback((requestedPitch: number): void => {
@@ -631,29 +678,38 @@ export default function HomeScreen(): ReactElement {
         mapHeight.value = event.nativeEvent.layout.height;
       }}
     >
-      <MapView
-        style={{ flex: 1 }}
-        styleURL={resolveMapStyleURL(theme)}
-        scaleBarEnabled={false}
-        attributionEnabled
-        logoEnabled
-        onMapIdle={handleMapIdle}
-        onCameraChanged={handleCameraChanged}
-        onPress={handleMapPress}
-        onDidFinishLoadingMap={handleMapReady}
-        onDidFinishLoadingStyle={handleMapStyleLoaded}
-      >
-        <Camera ref={cameraRef} centerCoordinate={ILOILO_CITY_CENTER} zoomLevel={CITY_ZOOM} animationMode="none" />
-        <SelectionTerrain isActive={hasActiveSelection} />
-        <BuildingExtrusions isEnabled={buildingsVisible} pitch={cameraPitch} />
-        {userCoords !== null && <LocationPuck puckBearing="heading" puckBearingEnabled />}
-        <ClusteredGanapMarkers
-          key={`markers-${mapStyleRevision}`}
-          features={visibleFeatures}
-          onGanapPress={handleGanapPress}
-          onClusterPress={handleClusterPress}
-        />
-      </MapView>
+      <GlassBackdropTarget style={{ flex: 1 }}>
+        <MapView
+          key={liveGlass ? 'map-texture-view' : 'map-surface-view'}
+          style={{ flex: 1 }}
+          surfaceView={!liveGlass}
+          styleURL={resolveMapStyleURL(theme)}
+          scaleBarEnabled={false}
+          attributionEnabled
+          attributionPosition={{ top: ornamentTop, right: Spacing.xs }}
+          logoEnabled
+          logoPosition={{ top: ornamentTop, left: Spacing.xs }}
+          onMapIdle={handleMapIdle}
+          onCameraChanged={handleCameraChanged}
+          onPress={handleMapPress}
+          onDidFinishLoadingMap={handleMapReady}
+          onDidFinishLoadingStyle={handleMapStyleLoaded}
+          onDidFinishRenderingMapFully={captureBackdrop}
+        >
+          <Camera ref={cameraRef} centerCoordinate={ILOILO_CITY_CENTER} zoomLevel={CITY_ZOOM} animationMode="none" />
+          <SelectionTerrain isActive={hasActiveSelection} />
+          <BuildingExtrusions isEnabled={buildingsVisible} pitch={cameraPitch} />
+          {userCoords !== null && <LocationPuck puckBearing="heading" puckBearingEnabled />}
+          <ClusteredGanapMarkers
+            key={`markers-${mapStyleRevision}`}
+            features={visibleFeatures}
+            onGanapPress={handleGanapPress}
+            onClusterPress={handleClusterPress}
+            clusterIndex={clusterIndex}
+            isAnimating={isMapFocused}
+          />
+        </MapView>
+      </GlassBackdropTarget>
 
       <View className="absolute left-0 right-0" style={{ top: insets.top + 12 }} pointerEvents="box-none">
         <View className="mx-4">
@@ -682,8 +738,8 @@ export default function HomeScreen(): ReactElement {
           onDismiss={nearby.dismissAccuracyNotice}
         />
         {nearby.isDisabled && (
-          <View className="mx-4 mt-2 rounded-md bg-card border border-border p-sm gap-1">
-            <Text className="text-label-md text-card-foreground">Location is off</Text>
+          <Glass variant="solid" radius={BorderRadius.xl} className="mx-md mt-xs gap-1 p-md">
+            <Text className="text-label-md text-foreground">Location is off</Text>
             <Text className="text-body-md text-muted-foreground">
               Turn on location for Ganapps in Settings to filter events near you. Everything else on the map still
               works.
@@ -698,12 +754,12 @@ export default function HomeScreen(): ReactElement {
                 Open settings
               </Button>
             </View>
-          </View>
+          </Glass>
         )}
         {nearby.errorMessage !== null && (
-          <View className="mx-4 mt-2 rounded-md bg-card border border-border p-sm">
+          <Glass variant="solid" radius={BorderRadius.xl} className="mx-md mt-xs p-md">
             <Text className="text-body-md text-muted-foreground">{nearby.errorMessage}</Text>
-          </View>
+          </Glass>
         )}
       </View>
 
@@ -713,6 +769,7 @@ export default function HomeScreen(): ReactElement {
         mapHeight={mapHeight}
         sheetPosition={sheetPosition}
         topOverlayHeight={insets.top + MAP_OVERLAY_TOP}
+        bottomReserve={sheetBottomInset}
       >
         <MapViewControls
           pitch={cameraPitch}
@@ -729,34 +786,38 @@ export default function HomeScreen(): ReactElement {
         mapHeight={mapHeight}
         sheetPosition={sheetPosition}
         topOverlayHeight={insets.top + MAP_OVERLAY_TOP}
+        bottomReserve={sheetBottomInset}
       >
         <LocateMeButton onPress={handleLocateMe} />
       </MapControlsOverlay>
 
-      <LocationPrimingSheet
-        visible={nearby.isPrimingVisible}
-        onConfirm={(): void => {
-          void nearby.confirmPriming();
-        }}
-        onDismiss={nearby.dismissPriming}
-      />
-
-      {isFeedSheetVisible && (
-        <GanapFeedSheet
-          feed={feed}
-          hasActiveFilters={hasActiveFilters}
-          isNearbyApplied={isNearbyApplied}
-          topOverlayHeight={insets.top + MAP_OVERLAY_TOP}
-          animatedPosition={sheetPosition}
-          selectedGanap={selectedGanap}
-          selectedCluster={activeCluster}
-          clusterIndex={clusterIndex}
-          onSelectGanap={handleOpenGanap}
-          onClearSelection={handleClearSelection}
-          onClose={handleFeedSheetClose}
-          onZoomToCluster={handleClusterZoomIn}
+      <NoGlassBackdrop>
+        <LocationPrimingSheet
+          visible={nearby.isPrimingVisible}
+          onConfirm={(): void => {
+            void nearby.confirmPriming();
+          }}
+          onDismiss={nearby.dismissPriming}
         />
-      )}
+
+        {isFeedSheetVisible && (
+          <GanapFeedSheet
+            feed={feed}
+            hasActiveFilters={hasActiveFilters}
+            isNearbyApplied={isNearbyApplied}
+            topOverlayHeight={insets.top + MAP_OVERLAY_TOP}
+            islandReserve={sheetBottomInset}
+            animatedPosition={sheetPosition}
+            selectedGanap={selectedGanap}
+            selectedCluster={activeCluster}
+            clusterIndex={clusterIndex}
+            onSelectGanap={handleOpenGanap}
+            onClearSelection={handleClearSelection}
+            onClose={handleFeedSheetClose}
+            onZoomToCluster={handleClusterZoomIn}
+          />
+        )}
+      </NoGlassBackdrop>
     </View>
   );
 }

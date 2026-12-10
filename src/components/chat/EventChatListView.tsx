@@ -8,9 +8,9 @@ import { Empty } from '@/components/common/Empty';
 import { ErrorView } from '@/components/common/Error';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
-import { BAR_HEIGHT } from '@/components/navigation/AppTabBar';
 import { Colors, Spacing } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import type { EventChatSummary } from '@/types/chat.types';
 
 /** Props for the server-ordered Event Chat list. */
@@ -58,7 +58,7 @@ function EventChatRow({ summary, onOpen }: { summary: EventChatSummary; onOpen: 
         </View>
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center justify-between gap-sm">
-            <Text className="min-w-0 flex-1 font-inter-semibold text-body-lg" numberOfLines={1}>
+            <Text className="min-w-0 flex-1 font-allo-semibold text-body-lg" numberOfLines={1}>
               {summary.title}
             </Text>
             {summary.lastMessage && (
@@ -71,12 +71,12 @@ function EventChatRow({ summary, onOpen }: { summary: EventChatSummary; onOpen: 
         </View>
         {summary.unreadCount > 0 && (
           <View className="ml-sm min-w-7 items-center rounded-full bg-primary px-sm py-xs">
-            <Text className="font-inter-semibold text-label-sm text-primary-foreground">
+            <Text className="font-allo-semibold text-label-sm text-primary-foreground">
               {summary.unreadCount > 99 ? '99+' : String(summary.unreadCount)}
             </Text>
           </View>
         )}
-        <MessageCircle className="ml-sm" size={16} color={Colors[theme].primary} />
+        <MessageCircle className="ml-sm" size={16} color={Colors[theme]['primary-text']} />
       </Card>
     </Pressable>
   );
@@ -102,6 +102,7 @@ export function EventChatListView({
 }: EventChatListViewProps): ReactElement {
   const theme = useResolvedTheme();
   const insets = useSafeAreaInsets();
+  const { contentClearance } = useTabBarInsets();
   if (isLoading && summaries.length === 0) return <Loading message="Loading event chats" />;
   if (error && summaries.length === 0) return <ErrorView error={error} onRetry={(): void => void onRetry()} />;
   if (summaries.length === 0) return <Empty message="No event chats yet." />;
@@ -109,8 +110,8 @@ export function EventChatListView({
   return (
     <View className="flex-1 bg-background px-md" style={{ paddingTop: insets.top + Spacing.md }}>
       <View className="mb-md flex-row items-center">
-        <MessageCircle size={22} color={Colors[theme].primary} />
-        <Text className="ml-sm font-inter-bold text-headline-md">Event Chat</Text>
+        <MessageCircle size={22} color={Colors[theme]['primary-text']} />
+        <Text className="ml-sm font-allo-bold text-headline-md">Event Chat</Text>
       </View>
       <FlatList
         data={summaries}
@@ -126,7 +127,7 @@ export function EventChatListView({
           if (hasNextPage && !isFetchingNextPage) void onLoadMore();
         }}
         onEndReachedThreshold={0.5}
-        contentContainerStyle={{ paddingBottom: insets.bottom + BAR_HEIGHT + Spacing.md }}
+        contentContainerStyle={{ paddingBottom: contentClearance }}
       />
     </View>
   );

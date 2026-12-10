@@ -1,21 +1,12 @@
+import { Sheet, SheetTextInput } from '@/components/common/Sheet';
 import { X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
-import {
-  AccessibilityInfo,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { Button } from '@/components/common/Button';
 import { IconButton } from '@/components/common/IconButton';
 import { Text } from '@/components/common/Text';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { showToast } from '@/store/toast.store';
 import type { CreateReportInput, ModerationReportReason, ModerationReportReceipt } from '@/types/moderation.types';
@@ -56,7 +47,12 @@ export interface ModerationActionSheetProps {
   onBlock?: (userId: string) => Promise<void>;
   /** Performs the sender-owned unsend after the in-app confirmation. */
   onUnsend?: () => void | Promise<void>;
+  /** Opens straight on one action's step, when a message menu already chose it. Defaults to the action list. */
+  initialStep?: ModerationSheetEntry;
 }
+
+/** Steps a caller can open the sheet on. */
+export type ModerationSheetEntry = 'actions' | 'reasons' | 'block-confirm' | 'unsend-confirm';
 
 type SheetStep = 'actions' | 'reasons' | 'report-confirm' | 'block-confirm' | 'block-success' | 'unsend-confirm';
 
@@ -133,8 +129,8 @@ export function ModerationActionSheet({
   onReport,
   onBlock,
   onUnsend,
+  initialStep = 'actions',
 }: ModerationActionSheetProps): ReactElement | null {
-  const insets = useSafeAreaInsets();
   const theme = useResolvedTheme();
   const [step, setStep] = useState<SheetStep>('actions');
   const [reason, setReason] = useState<ModerationReportReason | null>(null);
@@ -144,18 +140,24 @@ export function ModerationActionSheet({
 
   useEffect((): void => {
     if (!visible) return;
-    setStep('actions');
+    setStep(initialStep);
     setReason(null);
     setDetails('');
     setError(null);
     setIsSubmitting(false);
-  }, [visible]);
+  }, [visible, initialStep]);
 
   if (!visible || !target) return null;
 
   const close = (): void => {
     if (isSubmitting) return;
     onClose();
+  };
+
+  /** Cancel returns to the action list, or closes when a message menu opened the sheet on this step. */
+  const cancelStep = (): void => {
+    if (initialStep === 'actions') setStep('actions');
+    else close();
   };
 
   const submitReport = async (): Promise<void> => {
@@ -210,7 +212,7 @@ export function ModerationActionSheet({
 
   const renderHeader = (title: string): ReactElement => (
     <View className="mb-md flex-row items-center justify-between">
-      <Text className="flex-1 font-inter-bold text-headline-sm" accessibilityRole="header">
+      <Text className="flex-1 font-allo-bold text-headline-sm" accessibilityRole="header">
         {title}
       </Text>
       <IconButton accessibilityLabel="Close moderation actions" onPress={close} disabled={isSubmitting}>
@@ -306,10 +308,10 @@ export function ModerationActionSheet({
         </View>
         {reason === 'OTHER' && (
           <View className="mb-md">
-            <Text nativeID="moderation-details-label" className="mb-xs font-inter-semibold text-label-md">
+            <Text nativeID="moderation-details-label" className="mb-xs font-allo-semibold text-label-md">
               Details (optional)
             </Text>
-            <TextInput
+            <SheetTextInput
               accessibilityLabel="Details (optional)"
               aria-labelledby="moderation-details-label"
               multiline
@@ -382,7 +384,7 @@ export function ModerationActionSheet({
           Unsend for everyone
         </Button>
         <View className="mt-sm">
-          <Button variant="outline" disabled={isSubmitting} onPress={(): void => setStep('actions')}>
+          <Button variant="outline" disabled={isSubmitting} onPress={cancelStep}>
             Cancel
           </Button>
         </View>
@@ -410,7 +412,7 @@ export function ModerationActionSheet({
           Block user
         </Button>
         <View className="mt-sm">
-          <Button variant="outline" disabled={isSubmitting} onPress={(): void => setStep('actions')}>
+          <Button variant="outline" disabled={isSubmitting} onPress={cancelStep}>
             Cancel
           </Button>
         </View>
@@ -429,21 +431,8 @@ export function ModerationActionSheet({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close} accessibilityViewIsModal>
-      <View className="flex-1 justify-end bg-black/40">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? Spacing.md : 0}
-          className="max-h-[92%] rounded-t-xl bg-popover"
-        >
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ padding: Spacing.md, paddingBottom: insets.bottom + Spacing.md }}
-          >
-            {content}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={close} locked={isSubmitting} scroll accessibilityLabel="Moderation actions">
+      <View className="px-md">{content}</View>
+    </Sheet>
   );
 }

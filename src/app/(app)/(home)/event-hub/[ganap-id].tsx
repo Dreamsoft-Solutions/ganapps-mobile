@@ -52,16 +52,19 @@ interface EligibleEventHubProps {
  */
 function EventHubUnavailable({ onBack }: EventHubUnavailableProps): ReactElement {
   return (
-    <View className="flex-1 items-center justify-center bg-background p-xl">
-      <Text className="mb-sm text-center font-inter-semibold text-headline-sm" accessibilityRole="header">
-        Event Hub is for people who joined
-      </Text>
-      <Text className="mb-lg text-center text-body-md text-muted-foreground">
-        Join this event and have your registration confirmed to see announcements here.
-      </Text>
-      <Button variant="outline" size="lg" onPress={onBack}>
-        Back to event details
-      </Button>
+    <View className="flex-1 bg-background">
+      <ScreenHeader title="Event Hub" onBack={onBack} backHint="Returns to event details" />
+      <View className="flex-1 items-center justify-center p-xl">
+        <Text className="mb-sm text-center font-allo-semibold text-headline-sm" accessibilityRole="header">
+          Event Hub is for people who joined
+        </Text>
+        <Text className="mb-lg text-center text-body-md text-muted-foreground">
+          Join this event and have your registration confirmed to see announcements here.
+        </Text>
+        <Button variant="outline" size="lg" onPress={onBack}>
+          Back to event details
+        </Button>
+      </View>
     </View>
   );
 }
@@ -166,6 +169,7 @@ function EligibleEventHub({
         isFetchNextPageError={!accessLost && announcements.isFetchNextPageError}
         accessLost={accessLost}
         isRefreshing={isRefreshing}
+        isCovered={shareUrl !== null}
         friendsGoing={accessLost ? [] : friendsGoing}
         isFriendsGoingLoading={!accessLost && friendsGoingQuery.isLoading}
         friendsGoingError={accessLost ? null : friendsGoingQuery.error}

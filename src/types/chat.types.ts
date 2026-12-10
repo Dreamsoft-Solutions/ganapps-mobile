@@ -94,6 +94,17 @@ export interface EventChatSummary {
   canSend: boolean;
   /** Why the viewer cannot send; absent on older servers. */
   readOnlyReason?: ChatReadOnlyReason | null;
+  /** The Ganap's start; absent on older servers. */
+  startDate?: string | null;
+  /** The Ganap's end; `null` when it has none. */
+  endDate?: string | null;
+  coverImage?: string | null;
+  /** Wide banner the event page shows; fall back to `coverImage`. */
+  bannerImage?: string | null;
+  /** The event logo drawn in its map pin; fall back to `coverImage`. */
+  mapPinImage?: string | null;
+  /** Participants in the Event Chat; absent on older servers. */
+  memberCount?: number;
   updatedAt: string;
 }
 

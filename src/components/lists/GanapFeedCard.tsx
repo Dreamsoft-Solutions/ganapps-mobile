@@ -3,10 +3,12 @@ import { useRouter } from 'expo-router';
 import { Calendar, Clock, MapPin, Users } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { Pressable, View, type AccessibilityActionEvent } from 'react-native';
-import { Card } from '@/components/common/Card';
+import { useImage } from 'react-native-skia';
+import { Glass } from '@/components/common/Glass';
+import { useLiveGlassEnabled } from '@/components/common/GlassBackdrop';
 import { Text } from '@/components/common/Text';
 import { Routes } from '@/constants/routes';
-import { Colors } from '@/constants/theme';
+import { BorderRadius, Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { GanapListItem } from '@/types/ganap.types';
 import { formatFeedEventTimeRange } from '@/utils/formatting';
@@ -43,6 +45,10 @@ export interface GanapFeedCardProps {
  * a map: density is what makes dragging the sheet open worth doing, and a
  * full-width image leaves roughly one event per screen.
  *
+ * The card is glass over its own cover, blurred, so each event tints its card (owner's call, ganapps-home#290).
+ * Like the Events card, it is glass only over its own photo, so nothing is refracted that is not there. With
+ * no cover, or with live glass off, it draws the Solid tier.
+ *
  * Ported from the MagicPath `Ganapps – Map Home` design. Three of the fields
  * that design draws do not exist on the public list response, so each degrades
  * rather than being faked: no organization logo (initial letter instead), no
@@ -60,6 +66,8 @@ export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElem
   const address: string | null = ganap.address ?? null;
   const initial: string = ganap.businessName.charAt(0).toUpperCase();
   const viewBusinessLabel = `View ${ganap.businessName} organization profile`;
+  const liveGlass: boolean = useLiveGlassEnabled();
+  const cover = useImage(liveGlass ? ganap.coverImage : null);
   const openBusiness = (): void => {
     router.push(Routes.businessProfile(ganap.businessId));
   };
@@ -68,7 +76,7 @@ export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElem
    * lucide-react-native registers no cssInterop, so a className on an icon is
    * silently ignored. Icon colours come from the resolved theme instead.
    */
-  const accent: string = Colors[theme].primary;
+  const accent: string = Colors[theme]['primary-text'];
   const subdued: string = Colors[theme]['muted-foreground'];
 
   return (
@@ -83,7 +91,7 @@ export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElem
       }}
       className="active:opacity-80"
     >
-      <Card className="mb-sm">
+      <Glass variant="strong" radius={BorderRadius.xl} image={cover} className="mb-sm p-md">
         <View className="flex-row gap-sm">
           <View className="h-28 w-28 overflow-hidden rounded-lg bg-muted">
             {ganap.coverImage ? (
@@ -103,11 +111,11 @@ export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElem
           <View className="min-w-0 flex-1">
             {category && (
               <View testID="ganap-feed-card-category" className="mb-xs self-start rounded-full bg-muted px-sm py-1">
-                <Text className="font-inter-bold text-label-md uppercase text-primary">{category}</Text>
+                <Text className="font-allo-bold text-label-md uppercase text-primary-text">{category}</Text>
               </View>
             )}
 
-            <Text className="font-inter-bold text-body-xl text-foreground" numberOfLines={2}>
+            <Text className="font-allo-bold text-body-xl text-foreground" numberOfLines={2}>
               {ganap.title}
             </Text>
 
@@ -142,24 +150,24 @@ export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElem
             <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
               <Text
                 testID="ganap-feed-card-host-initial"
-                className="font-inter-bold text-label-md text-muted-foreground"
+                className="font-allo-bold text-label-md text-muted-foreground"
               >
                 {initial}
               </Text>
             </View>
-            <Text className="min-w-0 flex-1 font-inter-semibold text-body-md text-foreground" numberOfLines={1}>
+            <Text className="min-w-0 flex-1 font-allo-semibold text-body-md text-foreground" numberOfLines={1}>
               {ganap.businessName}
             </Text>
           </Pressable>
 
           <View className="shrink-0 flex-row items-center gap-1 rounded-full bg-muted px-sm py-1">
             <Users size={14} color={subdued} />
-            <Text className="font-inter-medium text-label-md text-muted-foreground">
+            <Text className="font-allo-medium text-label-md text-muted-foreground">
               {getAttendanceEstimate(ganap.registrationCount)}
             </Text>
           </View>
         </View>
-      </Card>
+      </Glass>
     </Pressable>
   );
 }

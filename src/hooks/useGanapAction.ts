@@ -20,6 +20,10 @@ export interface UseGanapActionResult {
  * approval, the unanswered form when it does not. If the check fails, or waits while offline, it falls back to
  * "Complete registration", whose screen has its own error and retry.
  *
+ * An `ATTENDED` registration with no submitted feedback form reads the `POST_ATTENDANCE` blocks too: when the Ganap
+ * has a form, "Answer feedback form" leads, so My events' "Feedback form waiting" lands on its action. It does not
+ * hold the action while that check runs; Enter Event Hub shows until the blocks arrive.
+ *
  * @param ganap - The loaded Ganap, or `undefined` while it loads
  * @param now - Current display time
  * @returns The action model and whether the form check is still running
@@ -32,12 +36,20 @@ export function useGanapAction(ganap: GanapDetail | undefined, now: Date): UseGa
     enabled: needsFormCheck,
   });
   const blocks: FormBlock[] | undefined = formBlocksQuery.data;
+  const needsFeedbackCheck: boolean =
+    registration?.status === 'ATTENDED' && !registration.postAttendanceFormSubmittedAt;
+  const feedbackBlocksQuery: UseQueryResult<FormBlock[], Error> = useFormBlocksQuery(
+    ganap?.id ?? '',
+    'POST_ATTENDANCE',
+    { enabled: needsFeedbackCheck },
+  );
+  const feedbackFormPending: boolean = needsFeedbackCheck && (feedbackBlocksQuery.data?.length ?? 0) > 0;
   const isResolving: boolean = needsFormCheck && blocks === undefined && formBlocksQuery.fetchStatus === 'fetching';
   const likelyHasForm: boolean = isResolving ? ganap?.requiresApproval !== true : true;
   const hasRegistrationForm: boolean = blocks === undefined ? likelyHasForm : blocks.length > 0;
 
   return {
-    actionModel: ganap ? getGanapActionModel(ganap, now, hasRegistrationForm) : null,
+    actionModel: ganap ? getGanapActionModel(ganap, now, hasRegistrationForm, feedbackFormPending) : null,
     isResolving,
   };
 }

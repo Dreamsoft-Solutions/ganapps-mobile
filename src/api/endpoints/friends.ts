@@ -127,10 +127,10 @@ export const friendsAPI = {
    * @param params - Opaque cursor and bounded page size
    * @returns Server-owned friend page
    */
-  listFriends: (params: FriendsListParams = {}): Promise<FriendPage<FriendUserSummary>> =>
+  listFriends: (params: FriendsListParams & { search?: string } = {}): Promise<FriendPage<FriendUserSummary>> =>
     axiosInstance
       .get<FriendPage<FriendUserSummary>>('/friends', {
-        params: { cursor: params.cursor, limit: params.limit },
+        params: { cursor: params.cursor, limit: params.limit, search: params.search || undefined },
       })
       .then((res) => res.data),
 

@@ -1,9 +1,10 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Circle, CircleCheck, Square, SquareCheck } from 'lucide-react-native';
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 import type { ControllerFieldState, ControllerRenderProps, FieldPath } from 'react-hook-form';
 import { Controller, useFormContext } from 'react-hook-form';
 import { Pressable, TextInput, View } from 'react-native';
+import { fieldLook } from '@/components/common/Input';
 import { Colors } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { FormBlock, FormOption, RegistrationFormAnswerValue, RegistrationFormData } from '@/types/ganap.types';
@@ -40,7 +41,7 @@ function getErrorMessage(error: { message?: unknown } | undefined): string | nul
 function QuestionLabel({ block }: QuestionLabelProps): ReactElement {
   return (
     <View className="mb-sm flex-row flex-wrap items-baseline gap-xs">
-      <Text className="font-inter-semibold text-headline-sm">{block.label}</Text>
+      <Text className="font-allo-semibold text-headline-sm">{block.label}</Text>
       {block.isRequired && <Text className="text-label-md text-muted-foreground">Required</Text>}
     </View>
   );
@@ -94,6 +95,7 @@ function choiceIcon(allowMultiple: boolean, checked: boolean): LucideIcon {
 function renderChoiceOptions(
   field: ControllerRenderProps<RegistrationFormData, FieldPath<RegistrationFormData>>,
   block: FormBlock,
+  theme: 'light' | 'dark',
 ): ReactElement {
   const value: RegistrationFormAnswerValue | undefined = fieldValue(field);
   const options: FormOption[] = [...block.options].sort(
@@ -106,6 +108,7 @@ function renderChoiceOptions(
       {options.map((option: FormOption): ReactElement => {
         const checked: boolean = block.allowMultiple ? selectedIds.includes(option.id) : value === option.id;
         const Icon: LucideIcon = choiceIcon(Boolean(block.allowMultiple), checked);
+        const look = fieldLook(theme, { selected: checked });
 
         return (
           <Pressable
@@ -113,15 +116,14 @@ function renderChoiceOptions(
             accessibilityRole={block.allowMultiple ? 'checkbox' : 'radio'}
             accessibilityLabel={option.label}
             accessibilityState={{ checked }}
-            className={`min-h-touch min-w-touch flex-row items-center gap-xs rounded-lg border px-md py-sm active:opacity-70 ${
-              checked ? 'border-primary bg-muted' : 'border-input bg-background'
-            }`}
+            className={`min-h-touch min-w-touch flex-row items-center gap-sm rounded-lg border px-md py-sm active:opacity-70 ${look.className}`}
+            style={look.style}
             onPress={optionPressHandler(field, block, option)}
           >
             <View accessible={false}>
-              <Icon size={24} className={checked ? 'text-primary' : 'text-muted-foreground'} />
+              <Icon size={24} className={checked ? 'text-primary-text' : 'text-muted-foreground'} />
             </View>
-            <Text className="flex-1 text-body-md">{option.label}</Text>
+            <Text className={`flex-1 text-body-md ${checked ? 'font-allo-semibold' : ''}`}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -132,6 +134,7 @@ function renderChoiceOptions(
 function renderScaleOptions(
   field: ControllerRenderProps<RegistrationFormData, FieldPath<RegistrationFormData>>,
   block: FormBlock,
+  theme: 'light' | 'dark',
 ): ReactElement {
   const value: RegistrationFormAnswerValue | undefined = fieldValue(field);
   const options: number[] = getScaleOptions(block);
@@ -150,6 +153,7 @@ function renderScaleOptions(
       <View className="flex-row flex-wrap justify-center gap-xs">
         {options.map((option: number): ReactElement => {
           const checked: boolean = value === option;
+          const look = fieldLook(theme, { selected: checked });
 
           return (
             <Pressable
@@ -157,12 +161,13 @@ function renderScaleOptions(
               accessibilityRole="radio"
               accessibilityLabel={String(option)}
               accessibilityState={{ checked }}
-              className={`min-h-touch min-w-touch items-center justify-center rounded-lg border px-sm py-sm active:opacity-70 ${
-                checked ? 'border-primary bg-muted' : 'border-input bg-background'
-              }`}
+              className={`min-h-touch min-w-touch items-center justify-center rounded-lg border px-sm py-sm active:opacity-70 ${look.className}`}
+              style={look.style}
               onPress={(): void => field.onChange(option)}
             >
-              <Text className={checked ? 'text-primary' : 'text-foreground'}>{String(option)}</Text>
+              <Text className={checked ? 'font-allo-semibold text-primary-text' : 'text-foreground'}>
+                {String(option)}
+              </Text>
             </Pressable>
           );
         })}
@@ -171,41 +176,68 @@ function renderScaleOptions(
   );
 }
 
-function renderQuestionControl(
-  field: ControllerRenderProps<RegistrationFormData, FieldPath<RegistrationFormData>>,
-  block: FormBlock,
-  theme: 'light' | 'dark',
-): ReactElement {
-  if (block.type === 'TEXT') {
-    const value: RegistrationFormAnswerValue | undefined = fieldValue(field);
-    const textConfiguration = getTextConfiguration(block);
+/** Props for {@link CarvedTextAnswer}. */
+interface CarvedTextAnswerProps {
+  field: ControllerRenderProps<RegistrationFormData, FieldPath<RegistrationFormData>>;
+  block: FormBlock;
+  theme: 'light' | 'dark';
+  hasError: boolean;
+}
 
-    return (
+/**
+ * A text answer on the field look: a raised bevel pill (a rounded tile when multi-line), with the focus halo while
+ * typing and the error halo on a failed check. Multi-line answers grow from four lines.
+ */
+function CarvedTextAnswer({ field, block, theme, hasError }: CarvedTextAnswerProps): ReactElement {
+  const [focused, setFocused] = useState<boolean>(false);
+  const value: RegistrationFormAnswerValue | undefined = fieldValue(field);
+  const textConfiguration = getTextConfiguration(block);
+  const multiline: boolean = isMultilineText(block);
+  const look = fieldLook(theme, { focused, error: hasError });
+
+  return (
+    <View
+      className={`border ${look.className} ${multiline ? 'min-h-24 rounded-lg px-md py-sm' : 'min-h-[52px] justify-center rounded-full px-lg'}`}
+      style={look.style}
+    >
       <TextInput
         accessibilityLabel={block.isRequired ? `${block.label}, required` : block.label}
         accessibilityHint="Enter your answer"
         autoCapitalize="sentences"
         autoCorrect
-        className={`min-h-touch rounded-lg border border-input bg-background px-md py-sm text-foreground ${
-          isMultilineText(block) ? 'min-h-24 text-body-md' : 'text-input-md'
-        }`}
+        className={`text-foreground ${multiline ? 'min-h-20 text-body-md' : 'self-stretch text-input-md'}`}
         maxLength={textConfiguration.maxLength}
-        multiline={isMultilineText(block)}
-        onBlur={field.onBlur}
+        multiline={multiline}
+        onFocus={(): void => setFocused(true)}
+        onBlur={(): void => {
+          setFocused(false);
+          field.onBlur();
+        }}
         onChangeText={(text: string): void => field.onChange(text)}
         placeholder={textConfiguration.placeholder}
         placeholderTextColor={Colors[theme]['muted-foreground']}
-        textAlignVertical={isMultilineText(block) ? 'top' : 'center'}
+        textAlignVertical={multiline ? 'top' : 'center'}
         value={typeof value === 'string' ? value : ''}
       />
-    );
+    </View>
+  );
+}
+
+function renderQuestionControl(
+  field: ControllerRenderProps<RegistrationFormData, FieldPath<RegistrationFormData>>,
+  block: FormBlock,
+  theme: 'light' | 'dark',
+  hasError: boolean,
+): ReactElement {
+  if (block.type === 'TEXT') {
+    return <CarvedTextAnswer field={field} block={block} theme={theme} hasError={hasError} />;
   }
 
   if (block.type === 'MULTIPLE_CHOICE') {
-    return renderChoiceOptions(field, block);
+    return renderChoiceOptions(field, block, theme);
   }
 
-  return renderScaleOptions(field, block);
+  return renderScaleOptions(field, block, theme);
 }
 
 /**
@@ -230,7 +262,7 @@ export function DynamicFormQuestion({ block }: DynamicFormQuestionProps): ReactE
           return (
             <>
               <QuestionLabel block={block} />
-              {renderQuestionControl(field, block, theme)}
+              {renderQuestionControl(field, block, theme, errorMessage !== null)}
               {errorMessage && (
                 <Text accessibilityRole="alert" className="text-body-md text-destructive">
                   {errorMessage}

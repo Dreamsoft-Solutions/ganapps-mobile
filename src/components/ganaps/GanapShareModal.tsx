@@ -1,9 +1,10 @@
+import { showToast } from '@/store/toast.store';
+import { Sheet } from '@/components/common/Sheet';
 import * as Sharing from 'expo-sharing';
 import { QrCode, Share2, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 import { Button } from '@/components/common/Button';
 import { IconButton } from '@/components/common/IconButton';
 import { ShareQrCode, type ShareQrCodeHandle } from '@/components/common/ShareQrCode';
@@ -44,7 +45,6 @@ export function GanapShareModal({
   onNativeShare,
 }: GanapShareModalProps): ReactElement {
   const theme = useResolvedTheme();
-  const insets = useSafeAreaInsets();
   const shareQrCodeRef = useRef<ShareQrCodeHandle | null>(null);
   const [isSharingImage, setIsSharingImage] = useState<boolean>(false);
   const details: string[] = [`${schedule.dateLabel} · ${schedule.timeLabel}`, ganap.address?.trim() ?? ''].filter(
@@ -55,7 +55,7 @@ export function GanapShareModal({
     setIsSharingImage(true);
     try {
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert('Sharing unavailable', 'QR image sharing is not available on this device.');
+        showToast('error', 'Sharing unavailable', 'QR image sharing is not available on this device.');
         return;
       }
 
@@ -69,30 +69,24 @@ export function GanapShareModal({
         dialogTitle: 'Share QR image',
       });
     } catch {
-      Alert.alert('Unable to share QR image', 'Please try again.');
+      showToast('error', 'Unable to share QR image', 'Please try again.');
     } finally {
       setIsSharingImage(false);
     }
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-      accessibilityViewIsModal
-    >
-      <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <View className="flex-row items-center justify-between border-b border-border px-md py-sm">
-          <Text className="font-inter-bold text-headline-md" accessibilityRole="header">
+    <Sheet visible={visible} onClose={onClose} size="resizable" scroll accessibilityLabel="Share this event">
+      <View>
+        <View className="flex-row items-center justify-between px-md pb-xs">
+          <Text className="font-allo-bold text-headline-md" accessibilityRole="header">
             Share this event
           </Text>
           <IconButton accessibilityLabel="Close sharing" accessibilityHint="Returns to event details" onPress={onClose}>
             <X size={20} color={Colors[theme].foreground} />
           </IconButton>
         </View>
-        <ScrollView className="flex-1" contentContainerClassName="gap-md p-md pb-xl">
+        <View className="gap-md p-md">
           <ShareQrCode ref={shareQrCodeRef} value={url} title={ganap.title} details={details} />
           <Button
             leftIcon={<QrCode />}
@@ -110,8 +104,8 @@ export function GanapShareModal({
           >
             Share event link
           </Button>
-        </ScrollView>
+        </View>
       </View>
-    </Modal>
+    </Sheet>
   );
 }

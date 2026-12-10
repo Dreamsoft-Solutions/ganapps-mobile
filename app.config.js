@@ -180,6 +180,8 @@ module.exports = {
       [
         'expo-build-properties', // see ganapps-home docs/adr/mobile/0002
         {
+          // react-native-skia v3 needs API 26 (ganapps-home#288).
+          android: { minSdkVersion: 26 },
           ios: {
             useFrameworks: 'static',
             usePrecompiledModules: false,
@@ -220,10 +222,11 @@ module.exports = {
       [
         'expo-splash-screen',
         {
-          backgroundColor: '#22C55E',
-          image: './assets/brand/ganap-logo-1.png',
+          backgroundColor: '#f3f6f4',
+          image: './assets/brand/ganap-logo-round.png',
           imageWidth: 200,
-          ios: {
+          dark: {
+            backgroundColor: '#061a22',
             image: './assets/brand/ganap-logo-round.png',
           },
         },
@@ -232,11 +235,10 @@ module.exports = {
         'expo-font',
         {
           fonts: [
-            './assets/fonts/Inter-Regular.otf',
-            './assets/fonts/Inter-Medium.otf',
-            './assets/fonts/Inter-SemiBold.otf',
-            './assets/fonts/Inter-Bold.otf',
-            './assets/fonts/Inter-Black.otf',
+            './assets/fonts/AlloGanapps-Regular.ttf',
+            './assets/fonts/AlloGanapps-Medium.ttf',
+            './assets/fonts/AlloGanapps-SemiBold.ttf',
+            './assets/fonts/AlloGanapps-Bold.ttf',
           ],
         },
       ],
