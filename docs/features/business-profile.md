@@ -1,6 +1,6 @@
 # Organization profile (DS-176)
 
-From Event Details, tap the Hosted by organization card. It pushes the authenticated organization profile, using the Business identity attached to the Ganap. Native back returns to the event; a direct entry has a Home fallback. The profile independently shows loading, missing/error/retry, image fallback, About, optional organization location, website and public contact email actions. It refetches on focus and pull-to-refresh. Event Details also refreshes the independent Business query.
+From Event Details, tap the Hosted by organization card. It pushes the authenticated organization profile, using the Business identity attached to the Ganap. Native back returns to the event; a direct entry has a Home fallback. The profile independently shows loading, missing/error/retry, image fallback and About. Its optional location, website and public contact email sit as short lines under the name (the website and email open the browser or mail app), above its Upcoming and Past events chips. It refetches on focus and pull-to-refresh. Event Details also refreshes the independent Business query.
 
 Navigation uses `Routes.businessProfile(businessId)`. For example, `router.push(Routes.businessProfile(ganap.businessId))` opens the organization attached to that Ganap. It reuses `GET /api/v1/businesses/:id` and the token-gated Business query; no unauthenticated server access or organization-event list is added.
 

@@ -15,7 +15,7 @@ export const CONNECTION_BANNER_COPY: Record<Exclude<ConnectionStatus, 'online'>,
 
 /**
  * A strip floating just above the tab bar island that says when the app is offline or its connection is unstable.
- * It is solid with the glass rim rather than blurred glass, since its copy is two sentences.
+ * It is solid glass rather than blurred glass, since its copy is two sentences.
  *
  * Only likes, saves and check-ins wait for the connection to come back, so the offline copy
  * names them rather than promising that every action syncs. VoiceOver and TalkBack announce
@@ -38,7 +38,6 @@ export function ConnectionBanner(): ReactElement | null {
     <Glass
       testID="connection-banner"
       variant="solid"
-      rim="md"
       radius={BorderRadius.xl}
       className="w-full flex-row items-center gap-xs px-md py-xs"
       style={{ maxWidth: 358 }}

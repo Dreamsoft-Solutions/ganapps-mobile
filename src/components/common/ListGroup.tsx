@@ -2,8 +2,10 @@ import { Check, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/common/Text';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Shadows, Spacing } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { mix } from '@/utils/color-mix';
+import { darkSheenSurface } from '@/utils/glass-recipe';
 
 /** Icon tile width plus its gap: dividers under an icon row start at the text, not the tile. */
 const ICON_TILE = 32;
@@ -26,7 +28,7 @@ export interface ListRowProps {
   checked?: boolean;
   /** The row goes somewhere: shows a chevron. Rows that only show a value, a check or a switch have none. */
   chevron?: boolean;
-  /** Draws the row in `destructive`, for the last group (Delete account). No chevron. */
+  /** Draws the row in `destructive`, its icon on a `destructive` tint (Delete account). No chevron. */
   destructive?: boolean;
   onPress?: () => void;
   accessibilityHint?: string;
@@ -73,7 +75,7 @@ export function ListRow({
           style={{
             width: ICON_TILE,
             height: ICON_TILE,
-            backgroundColor: destructive ? 'transparent' : colors['glass-tint-primary'],
+            backgroundColor: destructive ? mix(colors.destructive, 16) : colors['glass-tint-primary'],
           }}
         >
           <Icon size={18} color={destructive ? colors.destructive : colors['primary-text']} />
@@ -145,6 +147,7 @@ export interface ListGroupProps {
  * </ListGroup>
  */
 export function ListGroup({ header, footer, children }: ListGroupProps): ReactElement {
+  const theme = useResolvedTheme();
   const rows: ReactElement<ListRowProps>[] = Children.toArray(children).filter(
     (child: ReactNode): child is ReactElement<ListRowProps> => isValidElement<ListRowProps>(child),
   );
@@ -155,7 +158,10 @@ export function ListGroup({ header, footer, children }: ListGroupProps): ReactEl
           {header}
         </Text>
       ) : null}
-      <View className="overflow-hidden rounded-xl bg-card">
+      <View
+        className="overflow-hidden rounded-xl bg-card"
+        style={theme === 'dark' ? darkSheenSurface([Shadows.dark.sm]) : undefined}
+      >
         {rows.map(
           (row: ReactElement<ListRowProps>, index: number): ReactElement => cloneElement(row, { divider: index > 0 }),
         )}

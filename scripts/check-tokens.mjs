@@ -282,15 +282,6 @@ const scales = [
     twLabel: 'borderRadius',
     tsLabel: 'BorderRadius',
   },
-  {
-    prefix: 'rim-',
-    tokens: tokens.rim.tokens,
-    tw: extend.borderWidth,
-    ts: themeScale('Rim'),
-    twLabel: 'borderWidth',
-    tsLabel: 'Rim',
-    twKey: (k) => `rim-${k}`,
-  },
   { prefix: 'blur-', tokens: tokens.blur.tokens, tw: null, ts: themeScale('Blur'), tsLabel: 'Blur' },
 ];
 for (const scale of scales) {
@@ -369,6 +360,6 @@ if (failures.length > 0) {
 console.log(
   `OK: ${colorTokens.length} colors x 2 themes, ${tokens.shadow.tokens.length} shadows, ` +
     `${tokens.spacing.tokens.length} spacing, ${tokens.radius.tokens.length} radii, ` +
-    `${tokens.rim.tokens.length} rims, ${tokens.blur.tokens.length} blurs (${checks} checks)` +
+    `${tokens.blur.tokens.length} blurs (${checks} checks)` +
     `${checkDocs ? ', docs' : ''}${sourcePath ? ', source' : ''}`,
 );

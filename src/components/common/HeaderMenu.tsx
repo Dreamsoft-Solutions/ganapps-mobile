@@ -41,7 +41,7 @@ export function HeaderMenu({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close menu" className="flex-1" onPress={onClose}>
         <View className="absolute right-md w-56" style={{ top: insets.top + Spacing.md + 52 }}>
-          <Glass variant="strong" rim="md" radius={BorderRadius.lg}>
+          <Glass variant="strong" radius={BorderRadius.lg}>
             {items.map((item: HeaderMenuItem): ReactElement => {
               const Icon: LucideIcon = item.icon;
               return (

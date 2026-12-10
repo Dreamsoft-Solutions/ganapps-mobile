@@ -40,7 +40,7 @@ const EDGE_FADE_HEIGHT = Spacing.md;
 const BAR_FADE_MS = 180;
 
 /**
- * The Bar behind a header: invisible at rest, then a strong body with no rim, radius or shadow and a
+ * The Bar behind a header: invisible at rest, then a strong body with no radius or shadow and a
  * short fade hanging below it once content scrolls under. Fill the header with it as its first child;
  * the header needs `z-10` so the fade draws over the content below.
  *
@@ -90,7 +90,7 @@ export function HeaderBar({ scrolled }: { scrolled: boolean }): ReactElement {
  * whether or not the header has buttons.
  *
  * At rest the header is transparent, so a screen's `Lobe` shows through. Once content scrolls
- * under it (`scrolled`), it fades in the Bar layer (a strong body with no rim, radius or shadow)
+ * under it (`scrolled`), it fades in the Bar layer (a strong body with no radius or shadow)
  * and a short fade below it, so the content slips under instead of meeting a hard edge. Controls
  * passed as `children` (segments, a search field) sit inside the Bar, so the fade falls below them.
  *

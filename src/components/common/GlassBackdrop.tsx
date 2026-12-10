@@ -44,6 +44,8 @@ export interface GlassBackdropValue {
 export interface GlassBackdropHandle {
   /** Whether live glass runs. Screens read it here so they agree with the backdrop (e.g. the map's TextureView). */
   enabled: boolean;
+  /** Whether panes over this backdrop may draw Apple's Liquid Glass on iOS 26: only the map's backdrop does. */
+  nativeGlass: boolean;
   /** Captures the target now; calls during a capture coalesce into one more. */
   capture: () => void;
   remeasure: () => void;
@@ -161,6 +163,8 @@ export interface GlassBackdropProps {
   children: ReactNode;
   /** `false` keeps every pane on the Solid tier and stops capturing. Pass {@link useLiveGlassEnabled}. */
   enabled: boolean;
+  /** Lets panes draw Apple's Liquid Glass on iOS 26 instead of the Skia tier. Only the map's backdrop sets it. */
+  nativeGlass?: boolean;
 }
 
 /**
@@ -190,7 +194,7 @@ export interface GlassBackdropProps {
  * @param props - The content and whether live glass may run.
  * @returns The provider around its children.
  */
-export function GlassBackdrop({ children, enabled }: GlassBackdropProps): ReactElement {
+export function GlassBackdrop({ children, enabled, nativeGlass = false }: GlassBackdropProps): ReactElement {
   const targetRef = useRef<View | null>(null);
   const liveFrames = useRef<CapturedFrame[]>([]);
   const inFlight = useRef<boolean>(false);
@@ -274,8 +278,8 @@ export function GlassBackdrop({ children, enabled }: GlassBackdropProps): ReactE
 
   const value = useMemo((): GlassBackdropValue => ({ frame, version, remeasure }), [frame, version, remeasure]);
   const controls = useMemo(
-    (): GlassBackdropControls => ({ enabled, capture, remeasure, clear, targetRef }),
-    [enabled, capture, remeasure, clear],
+    (): GlassBackdropControls => ({ enabled, nativeGlass, capture, remeasure, clear, targetRef }),
+    [enabled, nativeGlass, capture, remeasure, clear],
   );
 
   return (

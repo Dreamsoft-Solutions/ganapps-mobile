@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Ban, FileText, Mail, Monitor, Moon, type LucideIcon, Shield, Sun, Zap } from 'lucide-react-native';
+import { Ban, FileText, LogOut, Mail, Monitor, Moon, type LucideIcon, Shield, Sun, Zap } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { ListGroup, ListRow } from '@/components/common/ListGroup';
 import { openLegalPage, openSupportEmail, SUPPORT_EMAIL } from '@/components/common/LegalLinks';
 import { DeleteAccountForm } from '@/components/forms/DeleteAccountForm';
+import { useAuth } from '@/hooks/useAuth';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { Colors } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
@@ -28,8 +29,8 @@ const THEME_OPTIONS = [
 ] as const satisfies readonly ThemeOption[];
 
 /**
- * Settings: the inset grouped list of theme, performance mode, policy links, contact, blocked users and,
- * in its own last group, Delete account.
+ * Settings: the inset grouped list of theme, performance mode, policy links, contact, blocked users, then
+ * and a last group of Sign out and Delete account.
  *
  * @returns The account settings screen.
  */
@@ -42,6 +43,7 @@ export default function SettingsScreen(): ReactElement {
   const blockedUsersQuery = useBlockedUsersQuery();
   const router = useRouter();
   const { contentClearance } = useTabBarInsets();
+  const { logout, logoutMutation } = useAuth();
   const { scrolled, onScroll } = useScrollEdge();
 
   const blockedCount: number = blockedUsersQuery.blockedUsers.length;
@@ -136,6 +138,17 @@ export default function SettingsScreen(): ReactElement {
         </ListGroup>
 
         <ListGroup footer="Deleting your account removes your profile, friends and event history.">
+          <ListRow
+            title={logoutMutation.isPending ? 'Signing out' : 'Sign out'}
+            icon={LogOut}
+            onPress={
+              logoutMutation.isPending
+                ? undefined
+                : (): void => {
+                    void logout();
+                  }
+            }
+          />
           <DeleteAccountForm trigger="row" />
         </ListGroup>
       </ScrollView>

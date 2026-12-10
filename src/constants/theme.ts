@@ -121,38 +121,28 @@ export const Shadows = {
     sm: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
     md: '0 4px 6px -1px rgba(0, 0, 0, 0.10), 0 2px 4px -2px rgba(0, 0, 0, 0.10)',
     glass:
-      'inset 0 0 0 1px rgba(16, 48, 36, 0.07), inset 0 3px 5px -2px rgba(255, 255, 255, 1), inset 0 -4px 10px -3px rgba(22, 163, 74, 0.16), inset 0 0 28px 2px rgba(255, 255, 255, 0.55), 0 18px 36px -18px rgba(16, 48, 36, 0.40)',
+      'inset 0 3px 5px -2px rgba(255, 255, 255, 1), inset 0 -4px 10px -3px rgba(16, 48, 36, 0.10), inset 0 0 28px 2px rgba(255, 255, 255, 0.55), 0 18px 36px -18px rgba(16, 48, 36, 0.40), 0 3px 8px -2px rgba(16, 48, 36, 0.16)',
     island:
-      'inset 0 0 0 1px rgba(16, 48, 36, 0.08), inset 0 4px 6px -2px rgba(255, 255, 255, 1), inset 0 -6px 14px -4px rgba(22, 163, 74, 0.18), inset 0 0 40px 4px rgba(255, 255, 255, 0.60), 0 26px 52px -22px rgba(16, 48, 36, 0.42), 0 2px 6px rgba(16, 48, 36, 0.08)',
+      'inset 0 4px 6px -2px rgba(255, 255, 255, 1), inset 0 -6px 14px -4px rgba(16, 48, 36, 0.12), inset 0 0 40px 4px rgba(255, 255, 255, 0.60), 0 26px 52px -22px rgba(16, 48, 36, 0.42), 0 2px 6px rgba(16, 48, 36, 0.08)',
     lens: 'inset 0 2px 3px -1px rgba(255, 255, 255, 1), inset 0 -3px 6px -2px rgba(22, 163, 74, 0.20), 0 0 16px rgba(34, 197, 94, 0.22), 0 6px 14px -8px rgba(16, 48, 36, 0.35)',
     bezel:
-      'inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -6px 12px -4px rgba(255, 255, 255, 0.30), 0 1px 2px rgba(16, 48, 36, 0.14)',
-    'bezel-pressed': 'inset 0 2px 5px rgba(16, 48, 36, 0.22), inset 0 0 0 1px rgba(16, 48, 36, 0.10)',
+      'inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -6px 12px -4px rgba(255, 255, 255, 0.30), 0 3px 8px -2px rgba(16, 48, 36, 0.16)',
+    'bezel-pressed': 'inset 0 2px 5px rgba(16, 48, 36, 0.22)',
     well: 'inset 0 2px 5px rgba(16, 48, 36, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.9)',
   },
   dark: {
     sm: '0 1px 2px 0 rgba(0, 0, 0, 0.30)',
     md: '0 6px 16px -4px rgba(0, 0, 0, 0.45)',
     glass:
-      'inset 0 0 0 1px rgba(230, 255, 245, 0.08), inset 0 3px 5px -2px rgba(255, 255, 255, 0.50), inset 0 -4px 10px -3px rgba(134, 239, 172, 0.36), inset 0 0 28px 2px rgba(74, 222, 128, 0.14), 0 20px 40px -20px rgba(0, 8, 12, 0.85)',
+      'inset 0 3px 5px -2px rgba(255, 255, 255, 0.50), inset 0 -4px 10px -3px rgba(134, 239, 172, 0.36), inset 0 0 28px 2px rgba(74, 222, 128, 0.14), 0 20px 40px -20px rgba(0, 8, 12, 0.85), 0 1px 2px rgba(0, 8, 12, 0.35)',
     island:
-      'inset 0 0 0 1px rgba(230, 255, 245, 0.10), inset 0 4px 6px -2px rgba(255, 255, 255, 0.55), inset 0 -6px 14px -4px rgba(134, 239, 172, 0.40), inset 0 0 40px 4px rgba(74, 222, 128, 0.16), 0 28px 56px -22px rgba(0, 8, 12, 0.90), 0 2px 6px rgba(0, 8, 12, 0.30)',
+      'inset 0 4px 6px -2px rgba(255, 255, 255, 0.55), inset 0 -6px 14px -4px rgba(134, 239, 172, 0.40), inset 0 0 40px 4px rgba(74, 222, 128, 0.16), 0 28px 56px -22px rgba(0, 8, 12, 0.90), 0 2px 6px rgba(0, 8, 12, 0.30)',
     lens: 'inset 0 2px 3px -1px rgba(255, 255, 255, 0.60), inset 0 -3px 6px -2px rgba(134, 239, 172, 0.45), 0 0 18px rgba(74, 222, 128, 0.30), 0 6px 14px -8px rgba(0, 8, 12, 0.80)',
     bezel:
       'inset 0 1px 0 rgba(255, 255, 255, 0.60), inset 0 -6px 12px -4px rgba(230, 255, 245, 0.34), 0 1px 2px rgba(0, 8, 12, 0.35)',
-    'bezel-pressed': 'inset 0 2px 5px rgba(0, 8, 12, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.08)',
+    'bezel-pressed': 'inset 0 2px 5px rgba(0, 8, 12, 0.45)',
     well: 'inset 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.08)',
   },
-} as const;
-
-/**
- * Rim ring width in dp by surface size. A thick rim swallows a small control.
- */
-export const Rim = {
-  hair: 1,
-  sm: 1.5,
-  md: 2,
-  lg: 2.5,
 } as const;
 
 /**

@@ -60,9 +60,6 @@ const LOGO_HEIGHT: number = 51;
 /** Gap between the safe-area top and the wordmark logo, dp. */
 const LOGO_TOP_GAP: number = 16;
 
-/** How far below the logo the top scrim runs before it is clear, dp. */
-const TOP_SCRIM_TAIL: number = 96;
-
 /**
  * Copy height at the default type size: two `headline-lg` lines, the gap and two `body-md` lines,
  * dp; scaled by the font scale.
@@ -78,8 +75,8 @@ const BLOCK_FALLBACK_HEIGHT: number = 340;
 /** Side and bottom margin of the sign-in block, dp. */
 const BLOCK_MARGIN: number = 16;
 
-/** The stops of the two scrims, top to bottom. */
-type ScrimStop = 'top' | 'logo' | 'headline' | 'copy' | 'buttons' | 'legal' | 'bottom';
+/** The stops of the bottom scrim, top to bottom. */
+type ScrimStop = 'headline' | 'copy' | 'buttons' | 'legal' | 'bottom';
 
 /** Length of the full entrance clock, ms. */
 const ENTRANCE_MS: number = 1400;
@@ -91,15 +88,15 @@ const REDUCED_FADE_MS: number = 150;
 const REVEAL_FALLBACK_MS: number = 600;
 
 /**
- * How much of the theme background each scrim lays over the photo, percent, at its stops. Each
+ * How much of the theme background the bottom scrim lays over the photo, percent, at its stops. Each
  * value is the least that keeps the text at that stop at 4.5:1 (3:1 for the headline) over the
  * worst photo for the theme (black under dark ink, white under light ink), plus a margin, so the
  * contrast holds whatever photo is swapped in. The buttons are opaque, so the veil behind them is
  * thinner and the photo shows through there.
  */
 const SCRIM = {
-  light: { top: 68, logo: 60, headline: 50, copy: 60, buttons: 66, legal: 86, bottom: 90 },
-  dark: { top: 80, logo: 72, headline: 60, copy: 70, buttons: 74, legal: 84, bottom: 90 },
+  light: { headline: 50, copy: 60, buttons: 66, legal: 86, bottom: 90 },
+  dark: { headline: 60, copy: 70, buttons: 74, legal: 84, bottom: 90 },
 } as const satisfies Record<'light' | 'dark', Record<ScrimStop, number>>;
 
 /** Where each bottom-scrim stop sits below the top of the sign-in block, dp. */
@@ -184,7 +181,7 @@ function Headline({ slide, index, scrollX, pageWidth, settled, onHeight }: Headl
  * short fade. The copy and the ways in grow with the text size setting and scroll if they ever run
  * out of room under the logo.
  *
- * The stage (photo and scrims) is the glass backdrop. It is captured once the entrance settles and
+ * The stage (photo and bottom scrim) is the glass backdrop. It is captured once the entrance settles and
  * again on a theme change, so the glass buttons draw Solid while they fade in, then refract the photo.
  * There is one slide; more slides would need a capture on every page change.
  *
@@ -300,22 +297,6 @@ function Welcome(): ReactElement {
     return { opacity: progress, transform: [{ translateY: 24 * (1 - progress) }] };
   });
 
-  const topScrimStyle = useMemo((): ViewStyle => {
-    const background = Colors[theme].background;
-    const veil = SCRIM[theme];
-    const scrimHeight = logoTop + LOGO_HEIGHT + TOP_SCRIM_TAIL;
-    const solidStop = Math.round(((logoTop + LOGO_HEIGHT + 8) / scrimHeight) * 100);
-    return {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      height: scrimHeight,
-      experimental_backgroundImage: `linear-gradient(180deg, ${mix(background, veil.top)} 0%, ${mix(background, veil.logo)} ${solidStop}%, ${mix(background, 0)} 100%)`,
-      experimental_backgroundRepeat: 'no-repeat',
-    };
-  }, [theme, logoTop]);
-
   const bottomScrimStyle = useMemo((): ViewStyle => {
     const background = Colors[theme].background;
     const veil = SCRIM[theme];
@@ -394,12 +375,6 @@ function Welcome(): ReactElement {
             pageWidth={width}
             height={height}
             onIndexChange={setActiveIndex}
-          />
-          <View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={topScrimStyle}
           />
           <View
             pointerEvents="none"

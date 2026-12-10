@@ -97,7 +97,8 @@ show the pattern.
 
 A bottom sheet in a transparent `Modal` pads its last row with `insets.bottom` so actions clear
 the home indicator. The tab bar is a floating island over the content, not a docked bar, so it
-reserves nothing: it sits `island-inset` above the bottom inset, and every screen it floats
+reserves nothing: it rests on the bottom safe-area edge (or `island-inset` up where there is no
+inset), and every screen it floats
 over pads its scroll content by `useTabBarInsets().contentClearance` (`tabbar-clearance` plus
 `insets.bottom`, plus the connection banner while it floats above the island). Something pinned
 to the bottom of such a screen rests above the dock; `useTabBarInsets().dockTop` gives its top
@@ -144,13 +145,11 @@ reach the minimum with `hitSlop` instead of growing — 8dp and 10dp per edge. `
 `size="md"` cannot reach it on padding alone either, so it carries `min-h-touch`.
 
 `Button` `size="auth"` renders at least 41dp tall (`min-h-sign-in`) and reaches 48dp with 3.5dp of
-`hitSlop`. Every button in the sign-in flow uses it (welcome, log in and sign up, password
-reset, email verification, onboarding), so those screens share one button height. Apple's native Continue with Apple button
-sizes its title from its own height, and 41pt is where that title measures the same as the
-`lg` label: 15.75px. Taller makes the Apple title larger than every other button label;
-shorter makes it smaller. The native button has no `hitSlop`, so
-`LoginForm` wraps it in a `Pressable` that owns the press and turns the native view's touches
-off.
+`hitSlop`. The forms in the sign-in flow use it (log in and sign up, password reset, email
+verification, onboarding), so those screens share one button height. Welcome uses the taller `lg`
+size. Apple and Google are both `outline` Glass buttons with their logo, side by side; with both
+shown they read "Apple" and "Google" (screen readers still hear "Continue with ..."), and a lone
+provider keeps its full "Continue with ..." title.
 
 The arithmetic lives in `buttonSizeTargets` and `iconButtonSizeStyles` beside each
 primitive. Their tests resolve it against the real Tailwind theme via
@@ -208,8 +207,8 @@ Green means the action or the place. `destructive` is the only red.
 | `primary`                | `#22c55e` | `#22c55e` | Ganapps green, unchanged from the current app. Fills the one main action per view (Log In, Enter Event Hub, Send), selected chips, cluster pins and the unread dot. Always paired with `primary-foreground` ink, never white.                                      |
 | `primary-foreground`     | `#052e16` | `#052e16` | Label ink on a `primary` fill (6.5:1). Replaces the old white-on-green, which measured 2.3:1.                                                                                                                                                                      |
 | `primary-text`           | `#166534` | `#4ade80` | Green used AS text or a thin icon: links (Forgot Password?, Sign Up), the active tab label and glyph, ghost buttons, the selected segment label. 5.1:1+ on `background`, `card`, every glass fill and the `glass-lens` droplet over any map color, in both themes. |
-| `brand-lime`             | `#69af01` | `#9bd300` | The lime of the G-pin mark. Reserved for brand moments: the splash halo behind the logo, the Map tab mark ring and your own location puck. Not for buttons or text.                                                           |
-| `secondary`              | `#1f2937` | `#1d3a44` | Secondary solid action (My Code, Sign Out). Dark is lifted off the navy ground so it still reads as a button.                                                                                                                                                      |
+| `brand-lime`             | `#69af01` | `#9bd300` | The lime of the G-pin mark. Reserved for brand moments: the splash halo behind the logo, the Map tab mark ring and your own location puck. Not for buttons or text.                                                                                                |
+| `secondary`              | `#1f2937` | `#1d3a44` | Secondary solid action (My Code). Dark is lifted off the navy ground so it still reads as a button.                                                                                                                                                                |
 | `secondary-foreground`   | `#ffffff` | `#eef6f2` | Label ink on `secondary`.                                                                                                                                                                                                                                          |
 | `destructive`            | `#b91c1c` | `#f87171` | Destructive actions (Delete account, Leave event confirmation) and field errors. Always with a verb label. Light is red-700 so white labels keep 4.8:1 even under the bezel sheen.                                                                                 |
 | `destructive-foreground` | `#ffffff` | `#2a0a0a` | Label ink on a `destructive` fill.                                                                                                                                                                                                                                 |
@@ -241,20 +240,20 @@ Soft fills with a same-hue foreground. See [Tonal status badges](#tonal-status-b
 
 The material for controls that float over content. See [Glass](#glass).
 
-| Token                | Light                       | Dark                        | Use                                                                                                                                                                                                                                                                                       |
-| -------------------- | --------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `glass-fill`         | `rgba(255, 255, 255, 0.46)` | `rgba(9, 32, 40, 0.42)`     | The default liquid-glass body for controls floating over the map: the tab bar island, map control buttons, top-bar actions. Thin on purpose, so the map glows through. Glyphs and one-word labels only, in `foreground`, `on-glass-muted` or `on-glass-primary`. No sentences.            |
-| `glass-fill-strong`  | `rgba(255, 255, 255, 0.76)` | `rgba(9, 32, 40, 0.66)`     | Glass that carries sentences or inputs: the map search bar, toasts, the peek state of the Ganap sheet, the chat composer, chips. Keeps `foreground`, `primary-text` and `on-glass-muted` at 4.5:1 over every map color and map glow.                                                      |
-| `glass-fill-solid`   | `#f7faf8`                   | `#0c242d`                   | The Solid tier: every pane outside a live `GlassBackdrop`, in Performance mode, and under Reduce Transparency or Increase Contrast. Same shape, rim and shadow; no blur.                                                                                                                                                |
-| `glass-ice`          | `#ffffff`                   | `#e6fff5`                   | The brightest light in the material: the top-left stop of the rim and the tint that runs across a glass body. Never a fill or a text color.                                                                                                                                               |
-| `mint`               | `#16a34a`                   | `#86efac`                   | The green light inside glass: the bottom-right stop of the rim, the floor light and the inner volume. A lighter step of Ganapps green, so the whole system stays one hue. It is light, not paint: never a control fill or a text color. `primary` stays reserved for the one main action. |
-| `glass-rim`          | `rgba(255, 255, 255, 0.72)` | `rgba(255, 255, 255, 0.14)` | The quiet middle of the rim ring, between its lit top-left (`glass-ice`) and bottom-right (`mint`) ends. The rim is what makes glass read as an object rather than a blur.                                                                                                                |
-| `glass-highlight`    | `rgba(255, 255, 255, 0.90)` | `rgba(255, 255, 255, 0.24)` | The specular sweep that falls across the top-left corner of a glass shape and fades out before mid-width.                                                                                                                                                                                 |
-| `glass-lens`         | `rgba(255, 255, 255, 0.78)` | `rgba(255, 255, 255, 0.14)` | The droplet under the selected glass segment, the chosen reaction in the tray and a pressed menu row: a brighter glass inside the glass.                                                                                                                                                  |
-| `glass-tint-primary` | `rgba(34, 197, 94, 0.22)`   | `rgba(34, 197, 94, 0.30)`   | Green-tinted glass for a primary action that floats over imagery (Send in the composer, Directions on the map) and for quiet green grounds (icon discs, the Joined badge). Label in `on-glass-primary`.                                                                                   |
-| `on-glass-primary`   | `#14532d`                   | `#bbf7d0`                   | Label and icon ink on `glass-tint-primary` (7.7:1+).                                                                                                                                                                                                                                      |
-| `on-glass-muted`     | `#3c4b45`                   | `#cddcd9`                   | Secondary text on any glass fill: metadata in a floating row, placeholders in the search bar and composer, toast messages. Inside glass, `muted-foreground` resolves to this, because flat grey loses contrast over a moving backdrop. 4.5:1 or better on `glass-fill-strong`.            |
-| `scrim`              | `rgba(10, 26, 20, 0.32)`    | `rgba(3, 12, 16, 0.60)`     | Dims the screen behind a modal sheet or dialog.                                                                                                                                                                                                                                           |
+| Token                | Light                       | Dark                        | Use                                                                                                                                                                                                                                                                              |
+| -------------------- | --------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `glass-fill`         | `rgba(255, 255, 255, 0.46)` | `rgba(9, 32, 40, 0.42)`     | The default liquid-glass body for controls floating over the map: the tab bar island, map control buttons, top-bar actions. Thin on purpose, so the map glows through. Glyphs and one-word labels only, in `foreground`, `on-glass-muted` or `on-glass-primary`. No sentences.   |
+| `glass-fill-strong`  | `rgba(255, 255, 255, 0.76)` | `rgba(9, 32, 40, 0.66)`     | Glass that carries sentences or inputs: the map search bar, toasts, the peek state of the Ganap sheet, the chat composer, chips. Keeps `foreground`, `primary-text` and `on-glass-muted` at 4.5:1 over every map color and map glow.                                             |
+| `glass-fill-solid`   | `#f7faf8`                   | `#0c242d`                   | The Solid tier: every pane outside a live `GlassBackdrop`, in Performance mode, and under Reduce Transparency or Increase Contrast. Same shape, rim and shadow; no blur.                                                                                                         |
+| `glass-ice`          | `#ffffff`                   | `#e6fff5`                   | The brightest light in the material: the tint that runs across a glass body and the top of its inner bevel. Never a fill or a text color.                                                                                                                                        |
+| `mint`               | `#16a34a`                   | `#86efac`                   | The green light inside glass: the bottom-right return, the floor light and the inner volume. A lighter step of Ganapps green, so the whole system stays one hue. It is light, not paint: never a control fill or a text color. `primary` stays reserved for the one main action. |
+| `glass-rim`          | `rgba(255, 255, 255, 0.72)` | `rgba(255, 255, 255, 0.14)` | A quiet white ring around small faces on glass: the tab-bar avatar at rest and the map cluster pin faces. Glass panes themselves have no rim ring.                                                                                                                               |
+| `glass-highlight`    | `rgba(255, 255, 255, 0.90)` | `rgba(255, 255, 255, 0.24)` | The specular sweep that falls across the top-left corner of a glass shape and fades out before mid-width.                                                                                                                                                                        |
+| `glass-lens`         | `rgba(255, 255, 255, 0.78)` | `rgba(255, 255, 255, 0.14)` | The droplet under the selected glass segment, the chosen reaction in the tray and a pressed menu row: a brighter glass inside the glass.                                                                                                                                         |
+| `glass-tint-primary` | `rgba(34, 197, 94, 0.22)`   | `rgba(34, 197, 94, 0.30)`   | Green-tinted glass for a primary action that floats over imagery (Send in the composer, Directions on the map) and for quiet green grounds (icon discs, the Joined badge). Label in `on-glass-primary`.                                                                          |
+| `on-glass-primary`   | `#14532d`                   | `#bbf7d0`                   | Label and icon ink on `glass-tint-primary` (7.7:1+).                                                                                                                                                                                                                             |
+| `on-glass-muted`     | `#3c4b45`                   | `#cddcd9`                   | Secondary text on any glass fill: metadata in a floating row, placeholders in the search bar and composer, toast messages. Inside glass, `muted-foreground` resolves to this, because flat grey loses contrast over a moving backdrop. 4.5:1 or better on `glass-fill-strong`.   |
+| `scrim`              | `rgba(10, 26, 20, 0.32)`    | `rgba(3, 12, 16, 0.60)`     | Dims the screen behind a modal sheet or dialog.                                                                                                                                                                                                                                  |
 
 ### Light
 
@@ -262,7 +261,7 @@ Glows and highlights. They are light, not paint.
 
 | Token          | Light                       | Dark                        | Use                                                                                                                                                                                                                        |
 | -------------- | --------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `primary-glow` | `rgba(34, 197, 94, 0.35)`   | `rgba(34, 197, 94, 0.45)`   | The soft halo under a selected map pin, the active-tab droplet, and the logo halo on the splash.                                                                        |
+| `primary-glow` | `rgba(34, 197, 94, 0.35)`   | `rgba(34, 197, 94, 0.45)`   | The soft halo under a selected map pin, the active-tab droplet, and the logo halo on the splash.                                                                                                                           |
 | `glow`         | `rgba(34, 197, 94, 0.14)`   | `rgba(74, 222, 128, 0.30)`  | A pool of green light behind glass: the `Lobe` on solid screens and the glow over busy parts of the map. Glass needs light behind it to look like glass. Keep the centre off-canvas or away from `muted-foreground` text.  |
 | `glow-lime`    | `rgba(105, 175, 1, 0.10)`   | `rgba(155, 211, 0, 0.14)`   | The outer ring of a `Lobe` and of the logo halo, and the second map glow, in the lime of the G-pin mark.                                                                                                                   |
 | `bezel-sheen`  | `rgba(255, 255, 255, 0.55)` | `rgba(255, 255, 255, 0.42)` | The specular highlight on a solid control (primary, secondary and destructive buttons, the selected chip, cluster pins). It falls on the top-left corner only and is gone before the label, so labels keep their contrast. |
@@ -322,15 +321,16 @@ official blue.
 
 ## Glass
 
-Glass is a material, not a color. It has a body, a sweep, a rim, volume and lift.
+Glass is a material, not a color. It has a body, a sweep, volume and lift, and no rim ring.
 
 - **Body.** A fill token (`glass-fill`, `glass-fill-strong` or `glass-fill-solid`) under a
   faint 140° tint of `glass-ice` and `mint`. Behind it, `blur-*` and `glass-saturate` on the
   platforms that can blur.
 - **Sweep.** `glass-highlight` falls across the top-left corner and fades out before
   mid-width.
-- **Rim.** A ring that runs from `glass-ice` at the top left, through `glass-rim`, to `mint` at
-  the bottom right. The rim is what makes glass read as an object rather than a blur.
+- **No rim.** Glass used to draw a lit ring around the body. Next to the body's inner light any
+  separate band read as an outline, so the body fills the pane and the bevel comes from the
+  inset shadows. Do not add a border or ring to glass.
 - **Volume and lift.** The inner light is part of the shadow token. Lift is the one offset
   drop, in `shadow-glass` or `shadow-island`.
 
@@ -351,16 +351,16 @@ Never put glass on glass. The lens inside a glass segment is the one exception.
 
 ### Glass layers
 
-| Layer   | Recipe                                                                                                                   | Where                                                                                                                                                                                                                |
-| ------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Regular | `glass-fill`, `blur-regular`, `rim-md`, `shadow-glass`                                                                   | Map buttons, top-bar actions. Glyphs and one-word labels only                                                                                                                                                        |
-| Strong  | `glass-fill-strong`, quieter sweep                                                                                       | Search bar, chips, one-sentence toasts, composer, the action bar                                                                                                                                                     |
-| Island  | `glass-fill` for the tab bar, `glass-fill-strong` for the action bar and sheets, `blur-thick`, `rim-lg`, `shadow-island` | The highest layer                                                                                                                                                                                                    |
-| Menu    | `glass-fill-solid` at 90%, `rim-lg`                                                                                      | Context menus, which are all text                                                                                                                                                                                    |
-| Tint    | `glass-tint-primary`, `on-glass-primary`                                                                                 | A primary action floating over imagery (Send)                                                                                                                                                                        |
-| Lens    | `glass-lens`, `rim-sm`, `shadow-lens`                                                                                    | The selected glass segment and the chosen reaction                                                                                                                                                                   |
-| Bar     | Strong body, no rim, no radius                                                                                           | A header that spans the screen; content fades under it                                                                                                                                                               |
-| Solid   | `glass-fill-solid`, same rim and shadow, no blur                                                                         | Notices, the offline banner, error toasts, help popovers, the map preview row, form and detail sheets; also every glass surface under Reduce Transparency, Increase Contrast, and wherever the platform has no glass |
+| Layer   | Recipe                                                                                                         | Where                                                                                                                                                                                                                |
+| ------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Regular | `glass-fill`, `blur-regular`, `shadow-glass`                                                                   | Map buttons, top-bar actions. Glyphs and one-word labels only                                                                                                                                                        |
+| Strong  | `glass-fill-strong`, quieter sweep                                                                             | Search bar, chips, one-sentence toasts, composer, the action bar                                                                                                                                                     |
+| Island  | `glass-fill` for the tab bar, `glass-fill-strong` for the action bar and sheets, `blur-thick`, `shadow-island` | The highest layer                                                                                                                                                                                                    |
+| Menu    | `glass-fill-solid` at 90%                                                                                      | Context menus, which are all text                                                                                                                                                                                    |
+| Tint    | `glass-tint-primary`, `on-glass-primary`                                                                       | A primary action floating over imagery (Send)                                                                                                                                                                        |
+| Lens    | `glass-lens`, `shadow-lens`                                                                                    | The selected glass segment and the chosen reaction                                                                                                                                                                   |
+| Bar     | Strong body, no radius, no shadow                                                                              | A header that spans the screen; content fades under it                                                                                                                                                               |
+| Solid   | `glass-fill-solid`, same shadow, no blur                                                                       | Notices, the offline banner, error toasts, help popovers, the map preview row, form and detail sheets; also every glass surface under Reduce Transparency, Increase Contrast, and wherever the platform has no glass |
 
 ### Text limits for glass
 
@@ -373,19 +373,6 @@ Glass is not a surface for reading.
 
 Text on glass is `foreground`, `primary-text`, `on-glass-primary` or `on-glass-muted`. Never
 `muted-foreground`, because flat grey loses contrast over a moving backdrop.
-
-### Rim width by size
-
-A thick rim swallows a small control, so the rim grows with the surface. In `theme.ts` these
-are the `Rim` constants. Tailwind has matching `borderWidth` entries (for example
-`border-rim-md`).
-
-| Token      | Width | Use                                                                    |
-| ---------- | ----- | ---------------------------------------------------------------------- |
-| `rim-hair` | 1px   | Glass under 32px tall: the reaction pill, pin labels, progress tracks  |
-| `rim-sm`   | 1.5px | Chips, 36px icon buttons, the tab lens, the selected segment, map pins |
-| `rim-md`   | 2px   | 48px controls, the search bar, toasts, the composer                    |
-| `rim-lg`   | 2.5px | The tab island, the action bar, sheets, menus                          |
 
 ### Blur
 
@@ -411,19 +398,20 @@ A capsule is a lit solid control. It is raised, so it reads as pressable.
 - `shadow-bezel-pressed` when pressed.
 
 Primary, secondary and destructive buttons, the selected chip and cluster pins are capsules.
-Fields are the opposite: they are carved in with `shadow-well`. Raised means pressable;
-recessed means typeable.
+Text fields share the capsule's `shadow-bezel` on a plain `card` fill, as white pills with no border
+(`fieldLook` in `components/common/Input.tsx`). The label above them and the focus halo say they take
+text; the segment track and the composer field stay carved in with `shadow-well`.
 
 ### Platform tiers
 
 Glass is drawn two ways today, with a third planned. Which one a pane gets is decided in the `Glass`
 primitive, never per screen.
 
-| Tier         | Where                                                                                     | How                                                                                                                  |
-| ------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Live glass   | Android and iOS, a `regular` or `strong` pane inside a `GlassBackdrop` that has a capture | `GlassMaterial` (React Native Skia) refracts a GPU capture of the backdrop under the Solid rim, tint, sweep and bevel |
-| Liquid Glass | iOS 26 and newer (planned, hub #280)                                                      | `GlassView` from `expo-glass-effect`                                                                                 |
-| Solid        | Everything else                                                                           | `glass-fill-solid`, same shape, rim and shadow                                                                       |
+| Tier         | Where                                                                                     | How                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Live glass   | Android and iOS, a `regular` or `strong` pane inside a `GlassBackdrop` that has a capture | `GlassMaterial` (React Native Skia) refracts a GPU capture of the backdrop under the Solid tint, sweep and bevel |
+| Liquid Glass | iOS 26 and newer (planned, hub #280)                                                      | `GlassView` from `expo-glass-effect`                                                                             |
+| Solid        | Everything else                                                                           | `glass-fill-solid`, same shape and shadow                                                                        |
 
 Solid is the baseline, and the live tier falls back to it. `Glass` picks in this order:
 
@@ -461,10 +449,16 @@ How live glass works (ADR 0010):
   rule was written for `expo-blur`, which re-blurs the live map per view; it does not apply here. With every
   map control live, panning stayed within noise of the no-glass baseline on a 2021 Android phone (ADR 0010).
 - The material is `GlassMaterial`, and its gradients come from `glassRecipe()` in `src/utils/glass-recipe.ts`,
-  which the Solid tier reads too. Never rebuild the rim, tint or bevel in a screen.
+  which the Solid tier reads too. Never rebuild the tint or bevel in a screen.
+- In dark mode the Solid tier drops the ice-to-mint wash and the green inner glows for the **soft sheen**
+  (`darkSheen()` in the same file): `glass-fill-solid` with `glass-highlight` light falling from the top edge
+  and a 1dp lit top edge, over the pane's usual drop. Fields, `Card` and `ListGroup` share it
+  (`darkSheenSurface()`), so dark panes, fields and cards read as one material the way light mode's white
+  bevels do; dark cards drop their border. Live and native glass on the map keep their recipe, and chat
+  bubbles stay solid.
 
 **In the app today:** the home map's search bar, filter chips, Map view control and panel, and locate button
-draw live glass. The map notices carry sentences and errors, so they sit on `solid` with the glass rim.
+draw live glass. The map notices carry sentences and errors, so they sit on `solid` glass.
 The one `GlassBackdrop` lives in the tabs layout, so the tab island refracts the same map capture
 while the Map tab shows its map, and draws Solid on the other tabs and while it hides. Every other tab
 and every screen pushed over the map is fenced with `NoGlassBackdrop` (`screenLayout`), so their panes
@@ -477,7 +471,7 @@ height (ganapps-home#310).
 
 How the Solid recipe is drawn in React Native:
 
-- The rim, the body tint, the sweep and the capsule run are `experimental_backgroundImage`
+- The body tint, the sweep and the capsule run are `experimental_backgroundImage`
   gradients with `experimental_backgroundRepeat: 'no-repeat'`. Without no-repeat the tile
   repeats into a transparent border and draws a stray arc at the edge.
 - `color-mix()` has no React Native equivalent; `mix()` in `src/utils/color-mix.ts` computes it
@@ -596,7 +590,7 @@ escape hatch.
 | `touch`            | 48px  | Minimum touch target, ADR 0005 (`min-h-touch`, `MIN_TOUCH_TARGET`)                                         |
 | `margin-mobile`    | 16px  | Screen side margin (`px-margin-mobile`)                                                                    |
 | `gutter-mobile`    | 12px  | Gap between grid items (`gap-gutter-mobile`)                                                               |
-| `island-inset`     | 12px  | Gap between the floating tab bar and the bottom safe-area edge, and its side inset                         |
+| `island-inset`     | 12px  | Gap under bottom action bars, and under the tab bar island where there is no bottom safe area              |
 | `tabbar-clearance` | 96px  | 64 bar, 12 inset and 20 breathing room. Tab screens add this plus the bottom inset to their scroll padding |
 
 In code these are `Spacing` in `src/constants/theme.ts` (`'margin-mobile'`, `'gutter-mobile'`,
@@ -631,7 +625,7 @@ belong to glass and capsules, and are made of several layers, some of them `inse
 | `shadow-lens`          | The selected glass segment and the chosen reaction                                            |
 | `shadow-bezel`         | The lit volume on solid capsules. The stylesheet adds a drop glow in the control's fill color |
 | `shadow-bezel-pressed` | The pressed state of any control, solid or glass                                              |
-| `shadow-well`          | Carved-in surfaces: text fields, the segment track, the composer field                        |
+| `shadow-well`          | Carved-in surfaces: the segment track, the composer field                                     |
 
 Each token has a light and a dark value, and the dark values are deeper. The full strings are
 in `docs/design/tokens.json`.
@@ -675,21 +669,23 @@ On a glass layer, the one main action is `glass-tint-primary` with `on-glass-pri
 
 ### Input
 
-An input is a well: carved in with `shadow-well`, never raised.
+An input is a bevel pill (`fieldLook`): a raised `card` tile with `shadow-bezel` and no border.
 
-- Background: `background`
-- Border: `input` (`ring` when focused, `destructive` on error)
-- Error border: `destructive`
+- Background: `card`; in dark mode, the soft sheen on `glass-fill-solid` with the `glass` drop
+- Shape: `rounded-full` for a single-line field; `rounded-lg` for a multi-line one
+- Focus: a 3dp `primary` halo (28% alpha) around the bevel; error: the same halo in `destructive`
 - Placeholder: `muted-foreground` (`on-glass-muted` inside glass)
-- Label: `foreground`, `label-md` size
-- Height: at least 48dp (`min-h-touch`) for a single-line field, with or without a trailing icon. It
+- Label: `foreground`, `label-md` size, inset `ml-md` to line up with the text inside the field
+- Leading icon (`iconLeft`): only where it names the content, such as mail on email, lock on
+  passwords and `@` on username; 18dp in `muted-foreground`
+- Height: at least 52dp for a single-line field, with or without a trailing icon. It
   grows with the system text size instead of clipping.
 - One-time codes (`variant="code"`): at least 64dp, the digits centred in semibold `headline-md`
   with wide tracking, and `autoComplete="one-time-code"` so the keyboard can offer the code.
 - Autofill and order: pass `autoComplete` (and `textContentType` for iOS) so password managers can
   fill the field, and chain fields with `returnKeyType="next"` and `onSubmitEditing` calling
   react-hook-form's `setFocus`. The last field's return key submits.
-- Horizontal padding: `px-md`
+- Horizontal padding: `px-lg`, or `px-md` with a leading icon
 
 ### Card
 
@@ -715,7 +711,6 @@ Used for selectable items such as interests.
 - Unselected: glass (Strong layer) with `foreground` text
 - Selected: a `primary` capsule with `primary-foreground` text
 - Radius: `full`
-- Rim: `rim-sm`
 
 On a solid ground an unselected chip is `background` with an `input` outline.
 
@@ -726,7 +721,7 @@ the Chats tab's Requests chip.
 ### Segmented control
 
 The track is a well (`muted`, `shadow-well`, radius `xl`). The selected segment is a `glass-lens`
-droplet (radius `md`, `rim-sm`, `shadow-lens`) with its label in `on-glass-primary`.
+droplet (radius `md`, `shadow-lens`) with its label in `on-glass-primary`.
 
 ### Avatar
 
@@ -755,7 +750,7 @@ with the title once it scrolls away.
 
 **The Bar.** At rest the header is transparent, so the screen's `Lobe` shows through. Once content
 scrolls under it, it fades in the Bar layer (`HeaderBar`: `Glass` `variant="strong"` `lift="none"`, a
-Strong body with no rim, radius or shadow) and a 16dp scroll-edge fade from `glass-fill-solid` to
+Strong body with no radius or shadow) and a 16dp scroll-edge fade from `glass-fill-solid` to
 transparent hanging below it, over 180ms, instant under Reduce Motion. The screen tells the header
 with `useScrollEdge()`: pass `scrolled` to `ScreenHeader` and `onScroll` (with
 `scrollEventThrottle={16}`) to its `ScrollView` or `FlatList`. Controls that stay pinned with the
@@ -793,7 +788,6 @@ the User's events. It is an Operate screen: details first, one quiet glass effec
   (`resolveImageUrl`), as the web app serves it.
 - **Empty states** name what is missing and what comes next; Going and Saved offer Find events, which
   opens the map.
-
 
 ### Chats tab
 
@@ -882,7 +876,7 @@ Profile banner instead, which is dark in both themes.
 - **Header (`CoverHeader`):** Back, then Share, Like and Save as regular-glass circles. Once the photo
   scrolls away the Bar comes in with the title. While the full-screen Share sheet is open the status bar
   follows the theme. Report stays in the action bar.
-- **Action bar (`EventActionBar`):** a strong-glass island card (`rim-lg`, island lift, radius `2xl`) on the
+- **Action bar (`EventActionBar`):** a strong-glass island card (island lift, radius `2xl`) on the
   island inset above the bottom edge, holding the status line, the primary and secondary buttons and Report
   event. It reports its height, and the page scrolls clear of it.
 - **Title block:** the title in `headline-lg` Bold, then the status and the tags in one wrapping row. The
@@ -986,14 +980,14 @@ reachable. In the bounded `footer`, put a link `Button` in a `flex-row` (as Skip
 straight in a column `View` there, it stretched to fill the footer and collapsed the scroll area to
 nothing on Android.
 
-| Screen         | Title                                   | Header right   | Footer                     |
-| -------------- | --------------------------------------- | -------------- | -------------------------- |
-| Log in         | Welcome back                            | none           | none                       |
-| Sign up        | Create your account                     | none           | none                       |
-| Password reset | Reset your password (line follows step) | none           | none                       |
-| Verify email   | Verify your email (names the address)   | Sign out       | Delete account, as a link  |
-| Profile, 1     | What should we call you?                | 1 of 2         | Continue                   |
-| Profile, 2     | Add a photo and interests               | 2 of 2         | Finish, Skip for now       |
+| Screen         | Title                                   | Header right | Footer                    |
+| -------------- | --------------------------------------- | ------------ | ------------------------- |
+| Log in         | Welcome back                            | none         | none                      |
+| Sign up        | Create your account                     | none         | none                      |
+| Password reset | Reset your password (line follows step) | none         | none                      |
+| Verify email   | Verify your email (names the address)   | Sign out     | Delete account, as a link |
+| Profile, 1     | What should we call you?                | 1 of 2       | Continue                  |
+| Profile, 2     | Add a photo and interests               | 2 of 2       | Finish, Skip for now      |
 
 **Errors.** A field error shows under its field. A rejected verification code is set on the code
 field, not raised as a toast. A failed log in or sign up shows one `destructive` line above the
@@ -1062,14 +1056,14 @@ under it. Secondary text over the photo is `on-glass-muted`, not `muted-foregrou
 loses contrast over a backdrop.
 
 **The ways in.** `OnboardingSignIn` (`components/onboarding/OnboardingSignIn.tsx`) holds, top to
-bottom: the page dots, Continue with Apple and Continue with Google where they are available, Sign
+bottom: the page dots, the Apple and Google buttons side by side where they are available, Sign
 up with Email, the Terms and Privacy links, and "Already have an account? Log in".
 
 - Sign up with Email is the one green action, with a mail icon. Apple and Google stay neutral. Its
   capital E is a product decision and the one exception to sentence case.
-- Every button is the `auth` size, which matches Apple's native button.
-- The buttons sit straight on the scrim. There is no glass panel behind them: the Google button is
-  glass, and glass never sits on glass.
+- Every button is the `lg` size, taller than the forms' `auth` buttons.
+- The buttons sit straight on the scrim. There is no glass panel behind them: the Apple and Google
+  buttons are glass, and glass never sits on glass.
 - Apple and Google sign in from here with the same code as the login form: `useSocialSignIn`
   (`hooks/useSocialSignIn.ts`) and `SocialSignInButtons` (`components/forms/SocialSignInButtons.tsx`).
   A failure raises the error toast; an error never sits over the photo.
@@ -1086,14 +1080,14 @@ dot being left shrinks and the next one stretches, 1:1 with the finger.
 
 **The entrance.** Welcome opens in the splash composition and settles in 1.4 seconds:
 
-| Window (ms)  | Element       | Change                                |
-| ------------ | ------------- | ------------------------------------- |
-| 0 to 450     | Lockup        | Held as the splash                    |
-| 450 to 950   | Lockup        | Lifts to the header position          |
-| 600 to 1150  | Photo         | Fades in, settling from 106% to 100%  |
-| 700 to 950   | Lockup        | Fades out                             |
-| 800 to 1300  | Copy, buttons | Rise 24dp and fade in                 |
-| 850 to 1150  | Wordmark      | Fades in                              |
+| Window (ms) | Element       | Change                               |
+| ----------- | ------------- | ------------------------------------ |
+| 0 to 450    | Lockup        | Held as the splash                   |
+| 450 to 950  | Lockup        | Lifts to the header position         |
+| 600 to 1150 | Photo         | Fades in, settling from 106% to 100% |
+| 700 to 950  | Lockup        | Fades out                            |
+| 800 to 1300 | Copy, buttons | Rise 24dp and fade in                |
+| 850 to 1150 | Wordmark      | Fades in                             |
 
 Nothing blocks a touch while it plays. With Reduce Motion on, the lockup fades out and everything
 else fades in over 150ms, with no movement.
@@ -1136,14 +1130,14 @@ undo. One row is open at a time.
   A short sheet is glass; a form or detail sheet is solid.
 - **`Sheet`** (`components/common/Sheet.tsx`) is every modal sheet, on `@gorhom/bottom-sheet`'s
   `BottomSheetModal` under the root `BottomSheetModalProvider`: the grabber, the glass edge (radius `2xl`,
-  `rim-lg`, island lift), `scrim` behind, and either a content-fit height or `size="resizable"` (medium and
+  island lift), `scrim` behind, and either a content-fit height or `size="resizable"` (medium and
   large; My code and Share). The handle drags it and it can be caught mid-flight; a light haptic plays when
   it lands on another detent. Swipe down, the scrim and hardware Back close it unless `locked` (a request in
   flight). It is `solid` by default. Fields inside are `SheetTextInput`; with the keyboard up, a scrolling
   sheet grows by the keyboard and scrolls the field into view. The report, moderation, location priming,
   My code and Share sheets use it.
 - **Confirming a choice** after an action: a confirmation sheet. Call `confirmAction({ title, message,
-  confirmLabel, cancelLabel? })` from `store/confirm.store.ts`; `ConfirmHost` draws a solid sheet with the
+confirmLabel, cancelLabel? })` from `store/confirm.store.ts`; `ConfirmHost` draws a solid sheet with the
   question, the action on top (`destructive` unless `destructive: false`) and Cancel under it, and the call
   resolves `true` or `false`. It stacks over an open sheet (`stack="push"`), as Regenerate does over My code.
   Leave this event, Cancel your request, Unfriend, Block, Discard your answers and Regenerate code use it.
@@ -1152,7 +1146,7 @@ undo. One row is open at a time.
   Never show an alert at launch.
 - **Completion:** a `Toast`, never an alert: Registration submitted, QR image saved, Report received,
   Profile saved, New Friend Code ready. A toast with only a title is strong glass; one with a message, and
-  every error, is solid with the glass rim.
+  every error, is solid glass.
 - **Everyday reversible actions** ask no question. They happen, and an Undo toast follows.
   Pass the action to `showToast` (`{ label: 'Undo', onPress }`); a toast with an action stays 6s and
   draws the action as its own button, as unsaving on the Events tab does.
@@ -1163,9 +1157,10 @@ undo. One row is open at a time.
 any list of options: a `label-md` header, one solid `card` of rows (at least 52dp, growing with the text)
 split by hairlines that start at the text, and an optional footer. A row has an optional 32dp icon tile on
 `glass-tint-primary` (or a 32dp `leading` element such as `<Avatar size="xs" />`), the title and a detail,
-then one trailing element: a value, a control, a check, or a chevron when it goes somewhere. Destructive rows
-go in their own last group, in `destructive`, without a chevron. Settings is built this way, and Blocked users
-is its own page from a row with the count.
+then one trailing element: a value, a control, a check, or a chevron when it goes somewhere. Settings ends
+with one group of Sign out and Delete account, both with icon tiles; Delete account is `destructive` (red
+title, its glyph on a red tint) with no chevron. Settings is built this way, and Blocked users is its own page
+from a row with the count.
 
 ### Tabs and search
 
@@ -1173,11 +1168,11 @@ The tab bar holds the four top-level sections. Actions never go in it, and the u
 Friends is the only badge. A search field's placeholder says what can be searched.
 
 The tab bar is the Ganapps Glass island (`AppTabBar`): 64dp tall, at most 358dp wide, on
-`Glass` with `lift="island"` and `rim="lg"`. The active tab sits on a `primary` `Capsule` lens
+`Glass` with `lift="island"`. The active tab sits on a `primary` `Capsule` lens
 that slides between tabs on a no-bounce spring (380ms, damping ratio 1); with Reduce Motion it
 fades out, moves and fades back in. Tab content itself never slides. On the map, the feed
 sheet passes under the island and raises its peek by the island's strip, and the bottom
-controls rest above the Mapbox logo row.
+controls rest just above the island or ride the sheet. The Mapbox logo and attribution sit under the chips.
 
 ### Haptics
 
@@ -1217,7 +1212,7 @@ theme with `useResolvedTheme`, never `useColorScheme`: `useColorScheme` reports 
 ignores the user's choice.
 
 Dark grounds are the logo navy: `background` is the night teal-navy, and cards and popovers
-step up from it. Glass over navy gets a lighter rim and a deeper shadow, which is why the
+step up from it. Glass over navy gets a lighter inner bevel and a deeper shadow, which is why the
 glass and shadow tokens carry their own dark values.
 
 `ThemeProvider`'s root view always carries exactly one theme class, `light` or

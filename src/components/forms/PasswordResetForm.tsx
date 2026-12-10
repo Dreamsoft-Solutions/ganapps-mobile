@@ -1,3 +1,4 @@
+import { Lock, Mail } from 'lucide-react-native';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
@@ -118,6 +119,7 @@ export function PasswordResetForm({ initialEmail, onStepChange }: PasswordResetF
           />
           <Input
             name="password"
+            iconLeft={<Lock />}
             label="New password"
             placeholder="8-128 characters"
             secureTextEntry={!showPassword}
@@ -137,6 +139,7 @@ export function PasswordResetForm({ initialEmail, onStepChange }: PasswordResetF
           />
           <Input
             name="confirmPassword"
+            iconLeft={<Lock />}
             label="Confirm new password"
             secureTextEntry={!showConfirmPassword}
             iconRight={
@@ -194,6 +197,7 @@ export function PasswordResetForm({ initialEmail, onStepChange }: PasswordResetF
       <View>
         <Input
           name="email"
+          iconLeft={<Mail />}
           label="Email"
           placeholder="you@example.com"
           keyboardType="email-address"

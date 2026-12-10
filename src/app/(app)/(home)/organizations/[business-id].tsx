@@ -6,6 +6,7 @@ import {
   Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Pressable,
   RefreshControl,
   ScrollView,
   View,
@@ -14,9 +15,8 @@ import { Avatar } from '@/components/common/Avatar';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
 import { IconButton } from '@/components/common/IconButton';
-import { ListGroup, ListRow } from '@/components/common/ListGroup';
 import { Loading } from '@/components/common/Loading';
-import { SegmentControl, type SegmentControlOption } from '@/components/common/SegmentControl';
+import { Chip } from '@/components/common/Chip';
 import { Text } from '@/components/common/Text';
 import { CoverHeader } from '@/components/navigation/CoverHeader';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
@@ -48,7 +48,7 @@ import { getQueryFailure } from '@/utils/query-failure';
 const SCOPE_OPTIONS = [
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'past', label: 'Past' },
-] as const satisfies ReadonlyArray<SegmentControlOption<BusinessGanapScope>>;
+] as const satisfies ReadonlyArray<{ value: BusinessGanapScope; label: string }>;
 
 /** Pluralises a count for a screen reader, such as `1 like` or `12 saves`. */
 function countLabel(count: number, noun: string): string {
@@ -93,7 +93,7 @@ interface BusinessGanapsSectionProps {
 }
 
 /**
- * The Business's events on its page: Upcoming and Past segments over its Ganaps as Events cards, with
+ * The Business's events on its page: Upcoming and Past chips, as on My events, over its Ganaps as Events cards, with
  * loading, empty, error and Load more.
  *
  * @param props - The chosen scope, its list query, and the open handler.
@@ -154,7 +154,13 @@ function BusinessGanapsSection({ scope, onScopeChange, list, onOpen }: BusinessG
       <Text className="px-md text-label-md text-muted-foreground" accessibilityRole="header">
         Events
       </Text>
-      <SegmentControl label="Events" value={scope} options={SCOPE_OPTIONS} onChange={onScopeChange} />
+      <View className="flex-row gap-xs px-md">
+        {SCOPE_OPTIONS.map(
+          ({ value, label }): ReactElement => (
+            <Chip key={value} label={label} selected={scope === value} onPress={(): void => onScopeChange(value)} />
+          ),
+        )}
+      </View>
       {body}
     </View>
   );
@@ -164,7 +170,8 @@ function BusinessGanapsSection({ scope, onScopeChange, list, onOpen }: BusinessG
  * The organization page, reached from an event's Hosted by card, in Ganapps Glass: the Business cover (or the
  * shared banner when it has none) runs under the status bar with Back on glass, the logo sits over its edge
  * as on the Profile cover, then the name and verified check, its Events, Likes and Saves, About, its Upcoming and
- * Past events as Events cards, and the contact rows. Loading and error states use the plain header.
+ * Past events as Events cards. Its address, website and email sit as short lines under the name, as on a social
+ * profile; the website and email open in the browser or mail app. Loading and error states use the plain header.
  *
  * @returns Organization profile with independent loading, retry, pull to refresh and back navigation
  */
@@ -291,6 +298,42 @@ export default function BusinessProfileScreen(): ReactElement {
             </Text>
             {verified && <BadgeCheck size={22} className="text-primary-text" />}
           </View>
+          {address ? (
+            <View className="mt-xs flex-row items-center gap-xs" accessibilityLabel={`Located in ${address}`}>
+              <MapPin size={14} color={Colors[theme]['muted-foreground']} />
+              <Text className="shrink text-body-md text-muted-foreground">{address}</Text>
+            </View>
+          ) : null}
+          {website || email ? (
+            <View className="flex-row flex-wrap items-center justify-center gap-x-md">
+              {website ? (
+                <Pressable
+                  className="min-h-touch flex-row items-center gap-xs"
+                  accessibilityRole="link"
+                  accessibilityLabel={`Visit website, ${websiteHost ?? website}`}
+                  accessibilityHint="Opens the organization's website in your browser"
+                  onPress={(): void => void openLink(website)}
+                >
+                  <Globe size={14} color={Colors[theme]['primary-text']} />
+                  <Text className="text-body-md text-primary-text">{websiteHost}</Text>
+                </Pressable>
+              ) : null}
+              {email ? (
+                <Pressable
+                  className="min-h-touch shrink flex-row items-center gap-xs"
+                  accessibilityRole="link"
+                  accessibilityLabel={`Email ${business.publicContactEmail ?? 'organization'}`}
+                  accessibilityHint="Opens your email app with the organization's published contact address"
+                  onPress={(): void => void openLink(email)}
+                >
+                  <Mail size={14} color={Colors[theme]['primary-text']} />
+                  <Text className="shrink text-body-md text-primary-text" numberOfLines={1}>
+                    {business.publicContactEmail}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           <ProfileStatRow stats={businessStats(upcoming.totals ?? past.totals)} />
         </View>
 
@@ -312,32 +355,6 @@ export default function BusinessProfileScreen(): ReactElement {
             list={scope === 'upcoming' ? upcoming : past}
             onOpen={(ganapId: string): void => router.push(Routes.ganapDetail(ganapId))}
           />
-
-          {address || website || email ? (
-            <ListGroup header="Contact">
-              {address ? <ListRow icon={MapPin} title="Organization location" detail={address} /> : null}
-              {website ? (
-                <ListRow
-                  icon={Globe}
-                  title="Visit website"
-                  detail={websiteHost ?? undefined}
-                  chevron
-                  accessibilityHint="Opens the organization's website in your browser"
-                  onPress={(): void => void openLink(website)}
-                />
-              ) : null}
-              {email ? (
-                <ListRow
-                  icon={Mail}
-                  title="Email organization"
-                  detail={business.publicContactEmail ?? undefined}
-                  chevron
-                  accessibilityHint="Opens your email app with the organization's published contact address"
-                  onPress={(): void => void openLink(email)}
-                />
-              ) : null}
-            </ListGroup>
-          ) : null}
         </View>
       </ScrollView>
       <CoverHeader

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import { Circle as CircleOpen, CircleCheck } from 'lucide-react-native';
+import { Circle as CircleOpen, CircleCheck, AtSign, Lock, Mail } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useCallback, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
@@ -50,7 +50,7 @@ function PasswordChecklist({ password }: PasswordChecklistProps): ReactElement {
   const status = getPasswordRequirementStatus(password);
 
   return (
-    <View className="-mt-xs mb-md gap-1" accessibilityLabel="Password requirements">
+    <View className="-mt-xs mb-md ml-md gap-1" accessibilityLabel="Password requirements">
       {PASSWORD_POLICY.requirements.map((requirement): ReactElement => {
         const met: boolean = status[requirement.id];
         const color: string = met ? Colors[theme]['primary-text'] : Colors[theme]['muted-foreground'];
@@ -196,6 +196,7 @@ export function LoginForm({ mode, onModeChange }: LoginFormProps): ReactElement 
         {!isLogin && (
           <Input
             name="username"
+            iconLeft={<AtSign />}
             label="Username"
             labelHint={USERNAME_HINT}
             placeholder="johndoe"
@@ -212,6 +213,7 @@ export function LoginForm({ mode, onModeChange }: LoginFormProps): ReactElement 
 
         <Input
           name="email"
+          iconLeft={<Mail />}
           label="Email"
           placeholder="you@example.com"
           keyboardType="email-address"
@@ -225,6 +227,7 @@ export function LoginForm({ mode, onModeChange }: LoginFormProps): ReactElement 
 
         <Input
           name="password"
+          iconLeft={<Lock />}
           label="Password"
           placeholder={isLogin ? 'Your password' : '8-128 characters'}
           autoCapitalize="none"
@@ -242,6 +245,7 @@ export function LoginForm({ mode, onModeChange }: LoginFormProps): ReactElement 
         {!isLogin && (
           <Input
             name="confirmPassword"
+            iconLeft={<Lock />}
             label="Confirm password"
             autoCapitalize="none"
             secureTextEntry={!showConfirmPassword}

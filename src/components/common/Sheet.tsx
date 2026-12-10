@@ -65,7 +65,6 @@ function SheetBackground({
   return (
     <Glass
       variant={solid ? 'solid' : 'strong'}
-      rim="lg"
       lift="island"
       radius={BorderRadius['2xl']}
       pointerEvents={pointerEvents}
@@ -85,7 +84,7 @@ function SheetHandle(): ReactElement {
 
 /**
  * The Ganapps Glass bottom sheet, on `@gorhom/bottom-sheet`'s modal: a grabber, the glass edge (radius `2xl`,
- * `rim-lg`, island lift), a `scrim` behind it, and either a content-fit height or the medium and large detents.
+ * island lift), a `scrim` behind it, and either a content-fit height or the medium and large detents.
  * The handle drags it 1:1, it can be caught mid-flight, and a light haptic plays when it lands on another detent.
  * Swipe down, a tap on the scrim and hardware Back all close it. Renders through `BottomSheetModalProvider`, so it
  * draws above the screen and the tab bar.

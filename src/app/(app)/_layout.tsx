@@ -135,7 +135,7 @@ export default function AppLayout(): ReactElement {
   }
 
   return (
-    <GlassBackdrop enabled={liveGlass}>
+    <GlassBackdrop enabled={liveGlass} nativeGlass>
       <Tabs
         tabBar={(props: BottomTabBarProps): ReactElement => (
           <NoGlassBackdrop when={hideTabBar || !isMapShowing}>

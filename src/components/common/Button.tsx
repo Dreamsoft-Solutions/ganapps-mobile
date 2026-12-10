@@ -149,12 +149,10 @@ interface ButtonSizeTarget {
  * actions in dense rows, and growing it would reflow every caller. 8dp per edge
  * takes its 33.5dp to 49.5dp without changing a pixel of what is drawn.
  *
- * `auth` is for every button in the sign-in flow, which sit beside Apple's
- * native Continue with Apple button. That button sizes its title from its own height, and
- * at `h-sign-in` (41px) the title measures the same as the `lg` label, so `auth` is held at
- * that height by a `min-h-sign-in` floor, with the padding just the space left around the label.
- * The floor (not a fixed height) lets the label grow with the system text size instead of
- * clipping. 3.5dp per edge takes it to 48dp.
+ * `auth` is the compact sign-in button that sits under the log-in and sign-up form fields: the `lg`
+ * label held at `h-sign-in` (41px) by a `min-h-sign-in` floor, with the padding just the space left
+ * around the label. The floor (not a fixed height) lets the label grow with the system text size
+ * instead of clipping. 3.5dp per edge takes it to 48dp. Welcome uses `lg` instead.
  *
  * `link` is not passed by callers: every `variant="link"` renders at it, whatever size it
  * is given, so text links match the body copy they sit in. It has no horizontal padding,
@@ -267,7 +265,6 @@ export function Button({
       return (
         <Glass
           variant={GLASS_VARIANTS[resolvedVariant as keyof typeof GLASS_VARIANTS]}
-          rim="md"
           radius={BorderRadius.full}
           pressed={pressed}
           className={layoutClassName}

@@ -113,7 +113,6 @@ export function ChatThreadHeader({
   const pill: ReactElement = (
     <Glass
       variant="strong"
-      rim="md"
       className="min-h-touch flex-row items-center gap-xs px-xs"
       style={{ paddingVertical: Spacing.base }}
     >
@@ -159,7 +158,7 @@ export function ChatThreadHeader({
           accessibilityLabel="Go back"
           accessibilityHint={backHint}
         >
-          <Glass variant="regular" rim="md" className="h-touch w-touch items-center justify-center">
+          <Glass variant="regular" className="h-touch w-touch items-center justify-center">
             <ArrowLeft size={20} color={Colors[theme].foreground} />
           </Glass>
         </PressableScale>
@@ -744,7 +743,6 @@ export function ChatComposer({
             <Glass
               variant="regular"
               lift="island"
-              rim="lg"
               className="items-center justify-center"
               style={{ width: size, height: size, opacity: imageDraft !== null ? 0.5 : 1 }}
             >
@@ -759,7 +757,6 @@ export function ChatComposer({
         <Glass
           variant="strong"
           lift="island"
-          rim="lg"
           radius={size / 2}
           className="flex-1 justify-center px-md"
           style={{ minHeight: size }}
@@ -794,7 +791,6 @@ export function ChatComposer({
           <Glass
             variant={canSend ? 'tint' : 'regular'}
             lift="island"
-            rim="lg"
             className="items-center justify-center"
             style={{ width: size, height: size }}
           >
@@ -823,7 +819,6 @@ export function ChatReadOnlyNotice({ message }: { message: string }): ReactEleme
     <Glass
       variant="strong"
       lift="island"
-      rim="lg"
       radius={Spacing.touch / 2 + Spacing.base}
       className="flex-row items-center gap-sm px-md py-sm"
     >

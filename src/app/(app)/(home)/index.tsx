@@ -11,7 +11,7 @@ import Mapbox, {
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { ComponentRef, ReactElement } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, View } from 'react-native';
+import { type LayoutChangeEvent, Platform, View } from 'react-native';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -61,7 +61,7 @@ const MAPBOX_TOKEN: string = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '';
 const ILOILO_CITY_CENTER: [number, number] = [122.5621, 10.7202];
 const CITY_ZOOM = 12;
 const LOCATION_SELECTION_ZOOM: number = 16.5;
-const LOCATION_SELECTION_PITCH: number = 80;
+const LOCATION_SELECTION_PITCH: number = 40;
 const OVERHEAD_PITCH: number = 0;
 const MAP_FEATURE_PRESS_GUARD_MS: number = 150;
 /** How long new pins take to finish their entrance before the glass captures them. */
@@ -224,9 +224,6 @@ function BuildingExtrusions({
   );
 }
 
-/** Height of the Mapbox logo and attribution row, which the bottom controls rest above. */
-const MAP_ORNAMENT_ROW: number = 28;
-
 /**
  * Home screen for authenticated users.
  *
@@ -236,7 +233,8 @@ const MAP_ORNAMENT_ROW: number = 28;
  * list while Nearby is on; closing a Nearby list turns Nearby off.
  *
  * The tab bar island floats over the map, so the sheet rests just above it, and the camera
- * padding and the bottom controls clear both the island and the sheet's peek.
+ * padding and the bottom controls clear both the island and the sheet's peek. The Mapbox logo and
+ * attribution sit under the chips, so the bottom controls can rest just above the island.
  *
  * @returns The map home screen
  */
@@ -249,6 +247,8 @@ export default function HomeScreen(): ReactElement {
   const { dockTop } = useTabBarInsets();
   const sheetBottomInset: number = dockTop + Spacing.xs;
   const mapOverlayBottom: number = FEED_SHEET_PEEK_HEIGHT + sheetBottomInset;
+  /** The Mapbox logo and attribution sit under the chips; iOS already offsets ornaments by the top safe area. */
+  const ornamentTop: number = (Platform.OS === 'ios' ? 0 : insets.top) + MAP_OVERLAY_TOP;
   const discovery = useGanapDiscovery();
   const { search, setSearch, tag, setTag, tags, map, feed, nearby } = discovery;
   const { items, isLoading, isError, failure, refetch } = map;
@@ -686,9 +686,9 @@ export default function HomeScreen(): ReactElement {
           styleURL={resolveMapStyleURL(theme)}
           scaleBarEnabled={false}
           attributionEnabled
-          attributionPosition={{ bottom: sheetBottomInset, right: Spacing.xs }}
+          attributionPosition={{ top: ornamentTop, right: Spacing.xs }}
           logoEnabled
-          logoPosition={{ bottom: sheetBottomInset, left: Spacing.xs }}
+          logoPosition={{ top: ornamentTop, left: Spacing.xs }}
           onMapIdle={handleMapIdle}
           onCameraChanged={handleCameraChanged}
           onPress={handleMapPress}
@@ -770,7 +770,6 @@ export default function HomeScreen(): ReactElement {
         sheetPosition={sheetPosition}
         topOverlayHeight={insets.top + MAP_OVERLAY_TOP}
         bottomReserve={sheetBottomInset}
-        ornamentReserve={MAP_ORNAMENT_ROW}
       >
         <MapViewControls
           pitch={cameraPitch}
@@ -788,7 +787,6 @@ export default function HomeScreen(): ReactElement {
         sheetPosition={sheetPosition}
         topOverlayHeight={insets.top + MAP_OVERLAY_TOP}
         bottomReserve={sheetBottomInset}
-        ornamentReserve={MAP_ORNAMENT_ROW}
       >
         <LocateMeButton onPress={handleLocateMe} />
       </MapControlsOverlay>

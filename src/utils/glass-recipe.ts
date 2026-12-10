@@ -27,8 +27,6 @@ export interface RadialLayer {
 
 /** Every gradient the Glass material draws, shared by the Solid tier (CSS) and the live tier (Skia). */
 export interface GlassRecipe {
-  /** The rim ring around the body. */
-  rim: LinearLayer;
   /** The ice-to-mint wash over the body. */
   tint: LinearLayer;
   /** The specular sweep falling on the top-left. */
@@ -43,21 +41,12 @@ export interface GlassRecipe {
  *
  * @param theme - The theme in effect.
  * @param fullSweep - `true` for `regular` glass; denser panes dim the sweep to 45%.
- * @returns The rim, tint, sweep and mint return.
+ * @returns The tint, sweep and mint return.
  */
 export function glassRecipe(theme: 'light' | 'dark', fullSweep: boolean): GlassRecipe {
   const colors = Colors[theme];
   const specular: string = fullSweep ? colors['glass-highlight'] : mix(colors['glass-highlight'], 45);
   return {
-    rim: {
-      angle: 145,
-      stops: [
-        { color: mix(colors['glass-ice'], 90), at: 0 },
-        { color: colors['glass-rim'], at: 0.26 },
-        { color: mix(colors.mint, 16), at: 0.62 },
-        { color: mix(colors.mint, 72), at: 1 },
-      ],
-    },
     tint: {
       angle: 140,
       stops: [
@@ -116,4 +105,53 @@ export function linearCss(layer: LinearLayer): string {
 export function radialCss(layer: RadialLayer): string {
   const stops: string = layer.stops.map((stop: GradientStop): string => `${stop.color} ${percent(stop.at)}`).join(', ');
   return `radial-gradient(${percent(layer.width)} ${percent(layer.height)} at ${percent(layer.x)} ${percent(layer.y)}, ${stops})`;
+}
+
+/** The dark Solid tier's surface: a white sheen falling from the top edge, and the 1dp light on that edge. */
+export interface DarkSheen {
+  /** CSS gradient over `glass-fill-solid`. */
+  image: string;
+  /** Inset shadow for the lit top edge. */
+  edge: string;
+}
+
+/**
+ * The dark-mode surface for Glass off the map and for fields: neutral `glass-highlight` light from above,
+ * with no mint, so dark panes and fields read as one material the way light mode's white bevels do. Light
+ * mode and the live and native tiers never use it.
+ *
+ * @returns The sheen gradient and the lit edge.
+ */
+export function darkSheen(): DarkSheen {
+  const highlight: string = Colors.dark['glass-highlight'];
+  /** 1%, not 0: `mix` turns a 0 alpha into transparent black, which would grey the gradient's middle. */
+  const fade: string = mix(highlight, 1);
+  return {
+    image: `linear-gradient(180deg, ${mix(highlight, 38)} 0%, ${fade} 65%)`,
+    edge: `inset 0 1px 0 ${mix(highlight, 50)}`,
+  };
+}
+
+/** A dark surface's style: the sheen on `glass-fill-solid`, ready to spread into a `style`. */
+export interface DarkSheenSurface {
+  backgroundColor: string;
+  experimental_backgroundImage: string;
+  boxShadow: string;
+}
+
+/**
+ * The soft sheen as a whole surface style, for dark-mode cards, list groups and fields.
+ *
+ * @param extra - Shadow layers drawn after the lit edge, such as a drop or a focus halo.
+ * @returns The fill, the sheen and the shadow.
+ * @example
+ * <View style={theme === 'dark' ? darkSheenSurface([Shadows.dark.sm]) : undefined} />
+ */
+export function darkSheenSurface(extra: readonly string[] = []): DarkSheenSurface {
+  const sheen: DarkSheen = darkSheen();
+  return {
+    backgroundColor: Colors.dark['glass-fill-solid'],
+    experimental_backgroundImage: sheen.image,
+    boxShadow: [sheen.edge, ...extra].join(', '),
+  };
 }

@@ -28,8 +28,8 @@ export interface OnboardingSignInProps {
 
 /**
  * The ways into the app from Welcome, under the slide headline: the page dots (when there is more
- * than one slide), Continue with Apple
- * and Continue with Google where they are available, the one green action (Sign up with email),
+ * than one slide), the Apple and Google buttons side by side where they are available, the one green
+ * action (Sign up with email), all at the `lg` height,
  * the policy links and the log-in link. It sits over the photo on the screen's bottom scrim, so
  * secondary text uses `on-glass-muted`, which holds its contrast over a backdrop. A failed social
  * sign-in is not shown here: the screen raises it as a toast, because errors never sit on a photo.
@@ -67,9 +67,9 @@ export function OnboardingSignIn({
         </View>
       ) : null}
 
-      <SocialSignInButtons social={social} />
+      <SocialSignInButtons social={social} size="lg" />
 
-      <Button size="auth" leftIcon={<Mail />} onPress={onSignUpWithEmail}>
+      <Button size="lg" leftIcon={<Mail />} onPress={onSignUpWithEmail}>
         Sign up with Email
       </Button>
 

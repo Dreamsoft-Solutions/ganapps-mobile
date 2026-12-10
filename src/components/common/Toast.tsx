@@ -35,7 +35,7 @@ interface ToastProps {
 
 /**
  * A single toast on the Glass material. One line (a title alone) is strong glass; a toast that adds a message,
- * and every error, is solid with the glass rim, since two sentences or an error to act on must not sit on a
+ * and every error, is solid glass, since two sentences or an error to act on must not sit on a
  * moving backdrop. Tapping it dismisses it immediately. An action, such as Undo, is its own button at
  * the right, beside the dismiss target rather than inside it, so screen readers reach it.
  *
@@ -54,7 +54,6 @@ export function Toast({ item, onDismiss }: ToastProps): ReactElement {
     <Animated.View entering={ENTERING_ANIMATION} exiting={EXITING_ANIMATION}>
       <Glass
         variant={item.message === undefined && item.type !== 'error' ? 'strong' : 'solid'}
-        rim="md"
         radius={BorderRadius.xl}
         className="w-full flex-row items-center"
       >

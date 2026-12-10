@@ -8,7 +8,7 @@ import { Glass } from './Glass';
 import { PressableScale, type PressableScaleState } from './PressableScale';
 import { Text } from './Text';
 
-/** Layout classes for a {@link Chip}. Colour, radius and the rim come from `Glass` and `Capsule`. */
+/** Layout classes for a {@link Chip}. Colour, radius and the bevel come from `Glass` and `Capsule`. */
 export const chipVariants = cva('flex-row items-center gap-1 border border-transparent px-4 py-2', {
   variants: {
     selected: {
@@ -112,7 +112,7 @@ export function Chip({
             {content}
           </Capsule>
         ) : (
-          <Glass variant="strong" rim="sm" pressed={pressed} className={classes}>
+          <Glass variant="strong" pressed={pressed} className={classes}>
             {content}
           </Glass>
         )
