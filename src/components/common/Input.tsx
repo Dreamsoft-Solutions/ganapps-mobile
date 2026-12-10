@@ -137,7 +137,7 @@ export function Input({
     ? 'min-h-24 text-body-md'
     : isCode
       ? 'self-stretch text-center font-allo-semibold text-headline-md tracking-[8px]'
-      : 'self-stretch text-input-md';
+      : 'self-stretch text-input-md tracking-normal';
 
   return (
     <Controller

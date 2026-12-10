@@ -66,7 +66,7 @@ export function MapSearchBar({
           onChangeText={handleChangeText}
           onFocus={handleFocus}
           placeholder={placeholder}
-          className="h-full flex-1 text-input-md text-foreground placeholder:text-muted-foreground"
+          className="h-full flex-1 text-input-md tracking-normal text-foreground placeholder:text-muted-foreground"
           accessibilityLabel="Search events"
           accessibilityHint="Shows matching events on the map"
         />

@@ -1,6 +1,7 @@
-import { vars } from 'nativewind';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { cssInterop, vars } from 'nativewind';
 import { type ReactElement, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native';
+import { type LayoutChangeEvent, Platform, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native';
 import type { SkImage } from 'react-native-skia';
 
 import { BorderRadius, Colors, Rim, Shadows } from '@/constants/theme';
@@ -40,6 +41,14 @@ export interface GlassProps extends ViewProps {
 
 /** Blur over a pane's own photo, in dp: enough to read text over any photo, little enough to know the photo. */
 const IMAGE_BLUR = 20;
+
+cssInterop(GlassView, { className: 'style' });
+
+/**
+ * iOS 26 draws Apple's own Liquid Glass; the Skia material stays for Android and older iOS.
+ * `GlassView` is registered with `cssInterop` above because NativeWind only maps `className` on components it knows.
+ */
+const NATIVE_LIQUID_GLASS: boolean = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
 /**
  * Places an image the way `contentFit="cover"` does: scaled to fill the pane, centred, the overflow cropped.
@@ -177,6 +186,19 @@ export function Glass({
         })
       : vars({ '--muted-foreground': colors['on-glass-muted'] });
   }, [theme, variant]);
+
+  if (NATIVE_LIQUID_GLASS && eligible) {
+    return (
+      <GlassView
+        {...rest}
+        glassEffectStyle="regular"
+        colorScheme={theme}
+        style={[{ borderRadius: radius, overflow: 'hidden' }, style, glassVars]}
+      >
+        {children}
+      </GlassView>
+    );
+  }
 
   return (
     <View {...rest} style={[material, style, glassVars]}>
