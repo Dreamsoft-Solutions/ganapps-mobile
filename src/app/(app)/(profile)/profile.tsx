@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { LogOut, PenLine, QrCode, Settings } from 'lucide-react-native';
+import { PenLine, QrCode, Settings } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, RefreshControl, ScrollView, View } from 'react-native';
@@ -23,7 +23,6 @@ import { Routes } from '@/constants/routes';
 import { Colors } from '@/constants/theme';
 import { useAuthQuery } from '@/hooks/queries/useAuthQuery';
 import { useFriendsQuery } from '@/hooks/queries/useFriendsQuery';
-import { useAuth } from '@/hooks/useAuth';
 import { useEventTime } from '@/hooks/useEventTime';
 import { useJoinedGanaps } from '@/hooks/useJoinedGanaps';
 import { useProfilePrompt } from '@/hooks/useProfilePrompt';
@@ -68,7 +67,6 @@ function statLabel(value: string, noun: string): string {
 export default function ProfileScreen(): ReactElement {
   const router = useRouter();
   const { contentClearance } = useTabBarInsets();
-  const { logout, logoutMutation } = useAuth();
   const profileQuery = useAuthQuery();
   const joinedGanaps = useJoinedGanaps(PROFILE_JOINED_PAGE_SIZE);
   const friendsQuery = useFriendsQuery();
@@ -224,17 +222,6 @@ export default function ProfileScreen(): ReactElement {
               ),
             )
           )}
-        </View>
-
-        <View className="px-md">
-          <Button
-            variant="ghost"
-            onPress={(): Promise<void> => logout()}
-            loading={logoutMutation.isPending}
-            leftIcon={<LogOut />}
-          >
-            Sign out
-          </Button>
         </View>
       </ScrollView>
       <CoverHeader

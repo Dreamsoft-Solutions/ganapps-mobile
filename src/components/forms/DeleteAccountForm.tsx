@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react-native';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type ReactElement, useRef, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
@@ -34,6 +35,8 @@ interface DeleteAccountFormProps {
    * it is the same.
    */
   trigger?: 'row' | 'button' | 'link';
+  /** Set by `ListGroup` on a `row` trigger that is not first: draws the hairline above it. */
+  divider?: boolean;
 }
 
 /**
@@ -42,10 +45,11 @@ interface DeleteAccountFormProps {
  * @returns A destructive entry button or link and a keyboard-safe confirmation form.
  * @example
  * <ListGroup footer="Deleting your account removes your profile, friends and event history.">
+ *   <ListRow title="Sign out" icon={LogOut} onPress={signOut} />
  *   <DeleteAccountForm trigger="row" />
  * </ListGroup>
  */
-export function DeleteAccountForm({ trigger = 'button' }: DeleteAccountFormProps): ReactElement {
+export function DeleteAccountForm({ trigger = 'button', divider = false }: DeleteAccountFormProps): ReactElement {
   const { deleteAccount, deleteAccountMutation } = useAuth();
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState<'explain' | 'confirm'>('explain');
@@ -102,7 +106,9 @@ export function DeleteAccountForm({ trigger = 'button' }: DeleteAccountFormProps
       {trigger === 'row' ? (
         <ListRow
           title="Delete account"
+          icon={Trash2}
           destructive
+          divider={divider}
           accessibilityHint="Opens confirmation for irreversible account deletion"
           onPress={open}
         />
