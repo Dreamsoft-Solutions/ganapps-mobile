@@ -97,7 +97,8 @@ show the pattern.
 
 A bottom sheet in a transparent `Modal` pads its last row with `insets.bottom` so actions clear
 the home indicator. The tab bar is a floating island over the content, not a docked bar, so it
-reserves nothing: it sits `island-inset` above the bottom inset, and every screen it floats
+reserves nothing: it rests on the bottom safe-area edge (or `island-inset` up where there is no
+inset), and every screen it floats
 over pads its scroll content by `useTabBarInsets().contentClearance` (`tabbar-clearance` plus
 `insets.bottom`, plus the connection banner while it floats above the island). Something pinned
 to the bottom of such a screen rests above the dock; `useTabBarInsets().dockTop` gives its top
@@ -144,13 +145,11 @@ reach the minimum with `hitSlop` instead of growing — 8dp and 10dp per edge. `
 `size="md"` cannot reach it on padding alone either, so it carries `min-h-touch`.
 
 `Button` `size="auth"` renders at least 41dp tall (`min-h-sign-in`) and reaches 48dp with 3.5dp of
-`hitSlop`. Every button in the sign-in flow uses it (welcome, log in and sign up, password
-reset, email verification, onboarding), so those screens share one button height. Apple's native Continue with Apple button
-sizes its title from its own height, and 41pt is where that title measures the same as the
-`lg` label: 15.75px. Taller makes the Apple title larger than every other button label;
-shorter makes it smaller. The native button has no `hitSlop`, so
-`LoginForm` wraps it in a `Pressable` that owns the press and turns the native view's touches
-off.
+`hitSlop`. The forms in the sign-in flow use it (log in and sign up, password reset, email
+verification, onboarding), so those screens share one button height. Welcome uses the taller `lg`
+size. Apple and Google are both `outline` Glass buttons with their logo, side by side; with both
+shown they read "Apple" and "Google" (screen readers still hear "Continue with ..."), and a lone
+provider keeps its full "Continue with ..." title.
 
 The arithmetic lives in `buttonSizeTargets` and `iconButtonSizeStyles` beside each
 primitive. Their tests resolve it against the real Tailwind theme via
@@ -209,7 +208,7 @@ Green means the action or the place. `destructive` is the only red.
 | `primary-foreground`     | `#052e16` | `#052e16` | Label ink on a `primary` fill (6.5:1). Replaces the old white-on-green, which measured 2.3:1.                                                                                                                                                                      |
 | `primary-text`           | `#166534` | `#4ade80` | Green used AS text or a thin icon: links (Forgot Password?, Sign Up), the active tab label and glyph, ghost buttons, the selected segment label. 5.1:1+ on `background`, `card`, every glass fill and the `glass-lens` droplet over any map color, in both themes. |
 | `brand-lime`             | `#69af01` | `#9bd300` | The lime of the G-pin mark. Reserved for brand moments: the splash halo behind the logo, the Map tab mark ring and your own location puck. Not for buttons or text.                                                                                                |
-| `secondary`              | `#1f2937` | `#1d3a44` | Secondary solid action (My Code, Sign Out). Dark is lifted off the navy ground so it still reads as a button.                                                                                                                                                      |
+| `secondary`              | `#1f2937` | `#1d3a44` | Secondary solid action (My Code). Dark is lifted off the navy ground so it still reads as a button.                                                                                                                                                                |
 | `secondary-foreground`   | `#ffffff` | `#eef6f2` | Label ink on `secondary`.                                                                                                                                                                                                                                          |
 | `destructive`            | `#b91c1c` | `#f87171` | Destructive actions (Delete account, Leave event confirmation) and field errors. Always with a verb label. Light is red-700 so white labels keep 4.8:1 even under the bezel sheen.                                                                                 |
 | `destructive-foreground` | `#ffffff` | `#2a0a0a` | Label ink on a `destructive` fill.                                                                                                                                                                                                                                 |
@@ -399,8 +398,9 @@ A capsule is a lit solid control. It is raised, so it reads as pressable.
 - `shadow-bezel-pressed` when pressed.
 
 Primary, secondary and destructive buttons, the selected chip and cluster pins are capsules.
-Fields are the opposite: they are carved in with `shadow-well`. Raised means pressable;
-recessed means typeable.
+Text fields share the capsule's `shadow-bezel` on a plain `card` fill, as white pills with no border
+(`fieldLook` in `components/common/Input.tsx`). The label above them and the focus halo say they take
+text; the segment track and the composer field stay carved in with `shadow-well`.
 
 ### Platform tiers
 
@@ -450,6 +450,12 @@ How live glass works (ADR 0010):
   map control live, panning stayed within noise of the no-glass baseline on a 2021 Android phone (ADR 0010).
 - The material is `GlassMaterial`, and its gradients come from `glassRecipe()` in `src/utils/glass-recipe.ts`,
   which the Solid tier reads too. Never rebuild the tint or bevel in a screen.
+- In dark mode the Solid tier drops the ice-to-mint wash and the green inner glows for the **soft sheen**
+  (`darkSheen()` in the same file): `glass-fill-solid` with `glass-highlight` light falling from the top edge
+  and a 1dp lit top edge, over the pane's usual drop. Fields, `Card` and `ListGroup` share it
+  (`darkSheenSurface()`), so dark panes, fields and cards read as one material the way light mode's white
+  bevels do; dark cards drop their border. Live and native glass on the map keep their recipe, and chat
+  bubbles stay solid.
 
 **In the app today:** the home map's search bar, filter chips, Map view control and panel, and locate button
 draw live glass. The map notices carry sentences and errors, so they sit on `solid` glass.
@@ -584,7 +590,7 @@ escape hatch.
 | `touch`            | 48px  | Minimum touch target, ADR 0005 (`min-h-touch`, `MIN_TOUCH_TARGET`)                                         |
 | `margin-mobile`    | 16px  | Screen side margin (`px-margin-mobile`)                                                                    |
 | `gutter-mobile`    | 12px  | Gap between grid items (`gap-gutter-mobile`)                                                               |
-| `island-inset`     | 12px  | Gap between the floating tab bar and the bottom safe-area edge, and its side inset                         |
+| `island-inset`     | 12px  | Gap under bottom action bars, and under the tab bar island where there is no bottom safe area              |
 | `tabbar-clearance` | 96px  | 64 bar, 12 inset and 20 breathing room. Tab screens add this plus the bottom inset to their scroll padding |
 
 In code these are `Spacing` in `src/constants/theme.ts` (`'margin-mobile'`, `'gutter-mobile'`,
@@ -619,7 +625,7 @@ belong to glass and capsules, and are made of several layers, some of them `inse
 | `shadow-lens`          | The selected glass segment and the chosen reaction                                            |
 | `shadow-bezel`         | The lit volume on solid capsules. The stylesheet adds a drop glow in the control's fill color |
 | `shadow-bezel-pressed` | The pressed state of any control, solid or glass                                              |
-| `shadow-well`          | Carved-in surfaces: text fields, the segment track, the composer field                        |
+| `shadow-well`          | Carved-in surfaces: the segment track, the composer field                                     |
 
 Each token has a light and a dark value, and the dark values are deeper. The full strings are
 in `docs/design/tokens.json`.
@@ -663,21 +669,23 @@ On a glass layer, the one main action is `glass-tint-primary` with `on-glass-pri
 
 ### Input
 
-An input is a well: carved in with `shadow-well`, never raised.
+An input is a bevel pill (`fieldLook`): a raised `card` tile with `shadow-bezel` and no border.
 
-- Background: `background`
-- Border: `input` (`ring` when focused, `destructive` on error)
-- Error border: `destructive`
+- Background: `card`; in dark mode, the soft sheen on `glass-fill-solid` with the `glass` drop
+- Shape: `rounded-full` for a single-line field; `rounded-lg` for a multi-line one
+- Focus: a 3dp `primary` halo (28% alpha) around the bevel; error: the same halo in `destructive`
 - Placeholder: `muted-foreground` (`on-glass-muted` inside glass)
-- Label: `foreground`, `label-md` size
-- Height: at least 48dp (`min-h-touch`) for a single-line field, with or without a trailing icon. It
+- Label: `foreground`, `label-md` size, inset `ml-md` to line up with the text inside the field
+- Leading icon (`iconLeft`): only where it names the content, such as mail on email, lock on
+  passwords and `@` on username; 18dp in `muted-foreground`
+- Height: at least 52dp for a single-line field, with or without a trailing icon. It
   grows with the system text size instead of clipping.
 - One-time codes (`variant="code"`): at least 64dp, the digits centred in semibold `headline-md`
   with wide tracking, and `autoComplete="one-time-code"` so the keyboard can offer the code.
 - Autofill and order: pass `autoComplete` (and `textContentType` for iOS) so password managers can
   fill the field, and chain fields with `returnKeyType="next"` and `onSubmitEditing` calling
   react-hook-form's `setFocus`. The last field's return key submits.
-- Horizontal padding: `px-md`
+- Horizontal padding: `px-lg`, or `px-md` with a leading icon
 
 ### Card
 
@@ -1048,14 +1056,14 @@ under it. Secondary text over the photo is `on-glass-muted`, not `muted-foregrou
 loses contrast over a backdrop.
 
 **The ways in.** `OnboardingSignIn` (`components/onboarding/OnboardingSignIn.tsx`) holds, top to
-bottom: the page dots, Continue with Apple and Continue with Google where they are available, Sign
+bottom: the page dots, the Apple and Google buttons side by side where they are available, Sign
 up with Email, the Terms and Privacy links, and "Already have an account? Log in".
 
 - Sign up with Email is the one green action, with a mail icon. Apple and Google stay neutral. Its
   capital E is a product decision and the one exception to sentence case.
-- Every button is the `auth` size, which matches Apple's native button.
-- The buttons sit straight on the scrim. There is no glass panel behind them: the Google button is
-  glass, and glass never sits on glass.
+- Every button is the `lg` size, taller than the forms' `auth` buttons.
+- The buttons sit straight on the scrim. There is no glass panel behind them: the Apple and Google
+  buttons are glass, and glass never sits on glass.
 - Apple and Google sign in from here with the same code as the login form: `useSocialSignIn`
   (`hooks/useSocialSignIn.ts`) and `SocialSignInButtons` (`components/forms/SocialSignInButtons.tsx`).
   A failure raises the error toast; an error never sits over the photo.
@@ -1149,9 +1157,10 @@ confirmLabel, cancelLabel? })` from `store/confirm.store.ts`; `ConfirmHost` draw
 any list of options: a `label-md` header, one solid `card` of rows (at least 52dp, growing with the text)
 split by hairlines that start at the text, and an optional footer. A row has an optional 32dp icon tile on
 `glass-tint-primary` (or a 32dp `leading` element such as `<Avatar size="xs" />`), the title and a detail,
-then one trailing element: a value, a control, a check, or a chevron when it goes somewhere. Destructive rows
-go in their own last group, in `destructive`, without a chevron. Settings is built this way, and Blocked users
-is its own page from a row with the count.
+then one trailing element: a value, a control, a check, or a chevron when it goes somewhere. Settings ends
+with one group of Sign out and Delete account, both with icon tiles; Delete account is `destructive` (red
+title, its glyph on a red tint) with no chevron. Settings is built this way, and Blocked users is its own page
+from a row with the count.
 
 ### Tabs and search
 
@@ -1163,7 +1172,7 @@ The tab bar is the Ganapps Glass island (`AppTabBar`): 64dp tall, at most 358dp 
 that slides between tabs on a no-bounce spring (380ms, damping ratio 1); with Reduce Motion it
 fades out, moves and fades back in. Tab content itself never slides. On the map, the feed
 sheet passes under the island and raises its peek by the island's strip, and the bottom
-controls rest above the Mapbox logo row.
+controls rest just above the island or ride the sheet. The Mapbox logo and attribution sit under the chips.
 
 ### Haptics
 

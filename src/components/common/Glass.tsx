@@ -7,7 +7,7 @@ import type { SkImage } from 'react-native-skia';
 import { BorderRadius, Colors, Shadows } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { splitShadowLayers } from '@/utils/box-shadow';
-import { type GlassRecipe, glassRecipe, linearCss, radialCss } from '@/utils/glass-recipe';
+import { darkSheen, type GlassRecipe, glassRecipe, linearCss, radialCss } from '@/utils/glass-recipe';
 import {
   measureInWindow,
   NoGlassBackdrop,
@@ -46,7 +46,7 @@ const IMAGE_BLUR = 20;
 cssInterop(GlassView, { className: 'style' });
 
 /**
- * iOS 26 draws Apple's own Liquid Glass, but only on the map screen (the panes that read its glass backdrop) and
+ * iOS 26 draws Apple's own Liquid Glass, but only on the map screen (panes over the tabs layout's backdrop, which sets `nativeGlass`) and
  * only while live glass is allowed; every other pane, Android and older iOS keep the bevelled material.
  * `GlassView` is registered with `cssInterop` above because NativeWind only maps `className` on components it knows.
  */
@@ -107,7 +107,8 @@ export function Glass({
   const theme = useResolvedTheme();
   const flat = lift === 'none';
   const backdrop = useGlassBackdrop();
-  const liveGlass: boolean = useGlassBackdropControls()?.enabled === true;
+  const controls = useGlassBackdropControls();
+  const nativeGlass: boolean = controls?.enabled === true && controls.nativeGlass;
   const layerRef = useRef<View>(null);
   const [placement, setPlacement] = useState<WindowRect | null>(null);
   const [layerSize, setLayerSize] = useState<{ width: number; height: number } | null>(null);
@@ -161,6 +162,22 @@ export function Glass({
     const sweep: string = radialCss(recipe.sweep);
     const mintReturn: string = radialCss(recipe.mintReturn);
     const shadow = flat ? [] : splitShadowLayers(Shadows[theme][pressed ? 'bezel-pressed' : lift]);
+    const inset: string[] = shadow.filter((layer: string): boolean => layer.startsWith('inset'));
+
+    if (theme === 'dark' && !flat && variant !== 'tint') {
+      const sheen = darkSheen();
+      return {
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        borderRadius: radius,
+        backgroundColor: colors['glass-fill-solid'],
+        experimental_backgroundImage: sheen.image,
+        boxShadow: pressed ? joinShadow(inset) : sheen.edge,
+      };
+    }
 
     return {
       position: 'absolute',
@@ -171,7 +188,7 @@ export function Glass({
       borderRadius: flat ? 0 : radius,
       backgroundColor: variant === 'tint' ? colors.primary : colors['glass-fill-solid'],
       experimental_backgroundImage: (flat ? [mintReturn, tint] : [sweep, mintReturn, tint]).join(', '),
-      boxShadow: joinShadow(shadow.filter((layer: string): boolean => layer.startsWith('inset'))),
+      boxShadow: joinShadow(inset),
     };
   }, [theme, flat, radius, variant, pressed, lift]);
 
@@ -185,7 +202,7 @@ export function Glass({
       : vars({ '--muted-foreground': colors['on-glass-muted'] });
   }, [theme, variant]);
 
-  if (NATIVE_LIQUID_GLASS && eligible && backdrop !== null && liveGlass) {
+  if (NATIVE_LIQUID_GLASS && eligible && backdrop !== null && nativeGlass) {
     return (
       <GlassView
         {...rest}

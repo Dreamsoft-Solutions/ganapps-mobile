@@ -106,3 +106,52 @@ export function radialCss(layer: RadialLayer): string {
   const stops: string = layer.stops.map((stop: GradientStop): string => `${stop.color} ${percent(stop.at)}`).join(', ');
   return `radial-gradient(${percent(layer.width)} ${percent(layer.height)} at ${percent(layer.x)} ${percent(layer.y)}, ${stops})`;
 }
+
+/** The dark Solid tier's surface: a white sheen falling from the top edge, and the 1dp light on that edge. */
+export interface DarkSheen {
+  /** CSS gradient over `glass-fill-solid`. */
+  image: string;
+  /** Inset shadow for the lit top edge. */
+  edge: string;
+}
+
+/**
+ * The dark-mode surface for Glass off the map and for fields: neutral `glass-highlight` light from above,
+ * with no mint, so dark panes and fields read as one material the way light mode's white bevels do. Light
+ * mode and the live and native tiers never use it.
+ *
+ * @returns The sheen gradient and the lit edge.
+ */
+export function darkSheen(): DarkSheen {
+  const highlight: string = Colors.dark['glass-highlight'];
+  /** 1%, not 0: `mix` turns a 0 alpha into transparent black, which would grey the gradient's middle. */
+  const fade: string = mix(highlight, 1);
+  return {
+    image: `linear-gradient(180deg, ${mix(highlight, 38)} 0%, ${fade} 65%)`,
+    edge: `inset 0 1px 0 ${mix(highlight, 50)}`,
+  };
+}
+
+/** A dark surface's style: the sheen on `glass-fill-solid`, ready to spread into a `style`. */
+export interface DarkSheenSurface {
+  backgroundColor: string;
+  experimental_backgroundImage: string;
+  boxShadow: string;
+}
+
+/**
+ * The soft sheen as a whole surface style, for dark-mode cards, list groups and fields.
+ *
+ * @param extra - Shadow layers drawn after the lit edge, such as a drop or a focus halo.
+ * @returns The fill, the sheen and the shadow.
+ * @example
+ * <View style={theme === 'dark' ? darkSheenSurface([Shadows.dark.sm]) : undefined} />
+ */
+export function darkSheenSurface(extra: readonly string[] = []): DarkSheenSurface {
+  const sheen: DarkSheen = darkSheen();
+  return {
+    backgroundColor: Colors.dark['glass-fill-solid'],
+    experimental_backgroundImage: sheen.image,
+    boxShadow: [sheen.edge, ...extra].join(', '),
+  };
+}
