@@ -1,6 +1,23 @@
 import type { AxiosError } from 'axios';
 import type { ApiErrorResponse } from '@/api/types/api-error';
 import { ErrorCodes } from '@/constants/errors';
+import flagDefaults from '../../config/feature-flags/default.json';
+
+const FLAG_LABELS: Readonly<Record<string, { label?: string }>> = flagDefaults.features;
+const RAW_FLAG_MESSAGE: RegExp = /^Feature "(.+)" is currently disabled\.?$/;
+
+/**
+ * Rewrites the raw-key message older servers send for a disabled flag into readable copy.
+ *
+ * @param message - Server message
+ * @returns The message, with any flag key replaced by the flag's label
+ */
+export function readableFeatureDisabledMessage(message: string): string {
+  const key: string | undefined = RAW_FLAG_MESSAGE.exec(message)?.[1];
+  if (key === undefined) return message;
+  const label: string | undefined = FLAG_LABELS[key]?.label;
+  return label ? `The ${label} feature is currently disabled.` : 'This feature is currently disabled.';
+}
 
 /** Normalized error metadata consumed by inline retry and access surfaces. */
 export interface ParsedApiError extends Error {
@@ -29,7 +46,9 @@ export interface ParsedApiError extends Error {
 export function parseApiError(error: AxiosError): ParsedApiError {
   const data = error.response?.data as ApiErrorResponse | undefined;
 
-  const customError = new Error(data?.message || error.message || 'An unexpected error occurred') as ParsedApiError;
+  const customError = new Error(
+    readableFeatureDisabledMessage(data?.message || error.message || 'An unexpected error occurred'),
+  ) as ParsedApiError;
   customError.errorCode = data?.errorCode ?? (error.response === undefined ? ErrorCodes.NETWORK_ERROR : undefined);
   customError.status = data?.statusCode ?? error.response?.status;
   const retryAt: unknown = data?.retryAt ?? data?.details?.retryAt;
