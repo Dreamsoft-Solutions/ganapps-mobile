@@ -1,16 +1,100 @@
 {
   "features": {
+    "feature_email_auth": {
+      "enabled": true,
+      "description": "Enables email/password authentication via local Passport strategy"
+    },
     "feature_google_auth": {
       "enabled": true,
-      "description": "Enables Google authentication"
+      "description": "Enables Google OAuth2 authentication via Firebase ID token verification"
     },
     "feature_apple_auth": {
       "enabled": true,
-      "description": "Enables Sign in with Apple on iOS"
+      "description": "Enables Sign in with Apple via Apple identity token verification"
     },
-    "example-feature": {
+    "feature_ganap_management": {
+      "enabled": true,
+      "description": "Enables business Ganap creation, editing, announcements, and form management"
+    },
+    "feature_business_management": {
+      "enabled": true,
+      "description": "Enables business setup, invites, profile, subscription, and member management"
+    },
+    "feature_account_deletion": {
+      "enabled": true,
+      "description": "Enables authenticated self-service account deletion and durable cleanup"
+    },
+    "feature_superadmin_console": {
+      "enabled": true,
+      "description": "Enables the platform SuperAdmin Console and its administration routes"
+    },
+    "feature_user_ganap_interactions": {
+      "enabled": true,
+      "description": "Enables user-facing Ganap join, like, save, rating, announcements, and QR check-in"
+    },
+    "feature_ganap_chat": {
+      "enabled": true,
+      "description": "Enables Event Chat REST and Socket.IO messaging"
+    },
+    "feature_chat_moderation": {
+      "enabled": true,
+      "description": "Enables server-side chat filtering, reporting, and directional blocking"
+    },
+    "feature_chat_images": {
+      "enabled": true,
+      "description": "Enables synchronously moderated private chat image messages"
+    },
+    "feature_friends": {
+      "enabled": true,
+      "description": "Enables friend codes, requests, profiles, presence, and Going visibility"
+    },
+    "feature_direct_chat": {
+      "enabled": true,
+      "description": "Enables lazy one-to-one Direct Chat for accepted, unblocked friends"
+    },
+    "feature_chat_engagement": {
+      "enabled": true,
+      "description": "Enables chat reactions, announcement acknowledgements, and message unsend"
+    },
+    "feature_public_home": {
       "enabled": false,
-      "description": "Example feature flag"
+      "description": "Ganapps v2: the public Home with recommended Ganaps (absorbs the Event Walk)"
+    },
+    "feature_ticketing": {
+      "enabled": false,
+      "description": "Ganapps v2: ticket sales and ticket checks"
+    },
+    "feature_venue_layouts": {
+      "enabled": false,
+      "description": "Ganapps v2: venue layouts for seating and zones"
+    },
+    "feature_venue_layouts_3d": {
+      "enabled": false,
+      "description": "Ganapps v2: 3D view of venue layouts"
+    },
+    "feature_personal_ganaps": {
+      "enabled": false,
+      "description": "Ganapps v2: Ganaps created by individual users"
+    },
+    "feature_business_pages": {
+      "enabled": false,
+      "description": "Ganapps v2: public business pages"
+    },
+    "feature_business_follow": {
+      "enabled": false,
+      "description": "Ganapps v2: following businesses"
+    },
+    "feature_per_event_pricing": {
+      "enabled": false,
+      "description": "Ganapps v2: pricing per event"
+    },
+    "feature_boosts": {
+      "enabled": false,
+      "description": "Ganapps v2: paid boosts for Ganaps"
+    },
+    "feature_expiring_friend_codes": {
+      "enabled": false,
+      "description": "Ganapps v2: friend codes that expire"
     }
   }
 }
