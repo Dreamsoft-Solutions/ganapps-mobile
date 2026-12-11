@@ -41,6 +41,9 @@ vi.mock('@/components/common/GlassBackdrop', () => ({
 }));
 vi.mock('@/components/common/Loading', () => ({ Loading: () => 'Loading' }));
 vi.mock('@/components/navigation/AppTabBar', () => ({ AppTabBar: () => null }));
+vi.mock('@/hooks/useFeatureFlag', () => ({
+  useFeatureFlag: (_key: string, fallback: boolean): boolean => fallback,
+}));
 vi.mock('@/hooks/queries/useChatQuery', () => ({
   chatQueryKeys: { summaries: () => ['chat', 'summaries'] },
   useChatSummariesQuery: () => ({ hasUnreadMessages: false }),
