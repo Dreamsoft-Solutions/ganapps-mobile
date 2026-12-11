@@ -64,7 +64,7 @@ export default function AppLayout(): ReactElement {
   const liveGlass: boolean = useLiveGlassEnabled();
 
   useEffect((): (() => void) | undefined => {
-    if (!isNotificationReady) return undefined;
+    if (!chatEnabled || !isNotificationReady) return undefined;
     const invalidateSummaries = (): void => {
       void queryClient.invalidateQueries({ queryKey: chatQueryKeys.summaries(), refetchType: 'active' });
     };
@@ -84,7 +84,7 @@ export default function AppLayout(): ReactElement {
       unsubscribeConnection();
       appStateSubscription.remove();
     };
-  }, [isNotificationReady, queryClient]);
+  }, [chatEnabled, isNotificationReady, queryClient]);
 
   useEffect(() => {
     if (!user) return;
