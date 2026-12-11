@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { FriendsHubView } from '@/components/friends/FriendsHubView';
 import { Routes } from '@/constants/routes';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { type FriendsHubSegment, useFriends } from '@/hooks/useFriends';
 import type { ChatConversationSummary } from '@/types/chat.types';
 import type { FriendRequestDirection } from '@/types/friends.types';
@@ -29,7 +30,11 @@ export default function ChatScreen(): ReactElement {
     typeof rawFriendCode === 'string' && isValidFriendCode(rawFriendCode)
       ? normalizeFriendCode(rawFriendCode)
       : undefined;
-  const [segment, setSegment] = useState<FriendsHubSegment>('chats');
+  const [selectedSegment, setSegment] = useState<FriendsHubSegment>('chats');
+  const chatsEnabled: boolean = useFeatureFlag('feature_ganap_chat', true);
+  const friendsEnabled: boolean = useFeatureFlag('feature_friends', true);
+  const segment: FriendsHubSegment =
+    selectedSegment === 'chats' ? (chatsEnabled ? 'chats' : 'friends') : friendsEnabled ? selectedSegment : 'chats';
   const [requestDirection, setRequestDirection] = useState<FriendRequestDirection>('incoming');
   const [isCodeOpen, setIsCodeOpen] = useState<boolean>(false);
   const [isAddFriendOpen, setIsAddFriendOpen] = useState<boolean>(friendCode !== undefined);
@@ -41,6 +46,8 @@ export default function ChatScreen(): ReactElement {
     requestDirection,
     addFriendOpen: isAddFriendOpen,
     search: query,
+    chatsEnabled,
+    friendsEnabled,
   });
 
   useEffect((): void => {
@@ -144,6 +151,8 @@ export default function ChatScreen(): ReactElement {
       onSearchChange={setSearch}
       incomingCount={friends.incomingCount}
       segment={segment}
+      chatsEnabled={chatsEnabled}
+      friendsEnabled={friendsEnabled}
       requestDirection={requestDirection}
       summaries={friends.chatSummaries}
       friends={friends.friends}

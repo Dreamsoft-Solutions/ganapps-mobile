@@ -16,6 +16,7 @@ import { useBusinessDetailQuery } from '@/hooks/queries/useBusinessesQuery';
 import { useFriendGoingQuery } from '@/hooks/queries/useFriendsQuery';
 import { useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
 import { useEventTime } from '@/hooks/useEventTime';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useGanapAction } from '@/hooks/useGanapAction';
 import { useGanaps } from '@/hooks/useGanaps';
 import { showToast } from '@/store/toast.store';
@@ -42,7 +43,8 @@ export default function GanapDetailScreen(): ReactElement {
   const businessQuery = useBusinessDetailQuery(ganap?.businessId);
   const now = useEventTime(ganap?.endDate);
   const { actionModel, isResolving } = useGanapAction(ganap, now);
-  const friendsGoingQuery = useFriendGoingQuery(true, ganapId);
+  const interactionsEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
+  const friendsGoingQuery = useFriendGoingQuery(useFeatureFlag('feature_friends', true), ganapId);
   const { join, leave, toggleLike, toggleSave, report, isJoining, isLeaving, isTogglingLike, isTogglingSave } =
     useGanaps();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -179,6 +181,7 @@ export default function GanapDetailScreen(): ReactElement {
     <>
       {screenOptions}
       <EventDetailView
+        interactionsEnabled={interactionsEnabled}
         ganap={ganap}
         business={businessQuery.data}
         capacity={capacity}

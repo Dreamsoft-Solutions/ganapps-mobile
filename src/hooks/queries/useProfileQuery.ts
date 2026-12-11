@@ -1,6 +1,7 @@
 import { type InfiniteData, type UseInfiniteQueryResult, useInfiniteQuery } from '@tanstack/react-query';
 import { profileAPI } from '@/api/endpoints/profile';
 import type { PaginatedResponse } from '@/api/types/api-response';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useAuthStore } from '@/store/auth.store';
 import type { JoinedGanap, JoinedGanapFilters, JoinedGanapParams, SavedGanap } from '@/types/profile.types';
 
@@ -42,6 +43,7 @@ export function useJoinedGanapsQuery(
   filters: JoinedGanapFilters = {},
 ): UseInfiniteQueryResult<InfiniteData<JoinedGanapPage, number>, Error> {
   const token = useAuthStore((s) => s.token);
+  const interactionsEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
 
   return useInfiniteQuery<JoinedGanapPage, Error, InfiniteData<JoinedGanapPage, number>, readonly unknown[], number>({
     queryKey: profileQueryKeys.joinedGanaps(take, filters),
@@ -56,7 +58,7 @@ export function useJoinedGanapsQuery(
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: 1,
-    enabled: !!token,
+    enabled: !!token && interactionsEnabled,
   });
 }
 
@@ -70,6 +72,7 @@ export function useJoinedGanapsQuery(
  */
 export function useSavedGanapsQuery(take: number): UseInfiniteQueryResult<InfiniteData<SavedGanapPage, number>, Error> {
   const token = useAuthStore((s) => s.token);
+  const interactionsEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
 
   return useInfiniteQuery<SavedGanapPage, Error, InfiniteData<SavedGanapPage, number>, readonly unknown[], number>({
     queryKey: profileQueryKeys.savedGanaps(take),
@@ -80,6 +83,6 @@ export function useSavedGanapsQuery(take: number): UseInfiniteQueryResult<Infini
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: 1,
-    enabled: !!token,
+    enabled: !!token && interactionsEnabled,
   });
 }

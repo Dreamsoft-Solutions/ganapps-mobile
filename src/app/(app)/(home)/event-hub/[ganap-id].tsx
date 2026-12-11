@@ -14,6 +14,7 @@ import { useAnnouncementReactionMutation } from '@/hooks/mutations/useChatEngage
 import { useBusinessDetailQuery } from '@/hooks/queries/useBusinessesQuery';
 import { useFriendGoingQuery } from '@/hooks/queries/useFriendsQuery';
 import { useFormBlocksQuery, useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { type UseGanapAnnouncementsResult, useGanapAnnouncements } from '@/hooks/useGanapAnnouncements';
 import { showToast } from '@/store/toast.store';
 import type { BusinessDetail } from '@/types/business.types';
@@ -88,13 +89,15 @@ function EligibleEventHub({
   onGiveFeedback,
 }: EligibleEventHubProps): ReactElement {
   const announcements: UseGanapAnnouncementsResult = useGanapAnnouncements(ganap.id, true);
-  const friendsGoingQuery = useFriendGoingQuery(true, ganap.id);
+  const friendsGoingQuery = useFriendGoingQuery(useFeatureFlag('feature_friends', true), ganap.id);
   const businessQuery: UseQueryResult<BusinessDetail, Error> = useBusinessDetailQuery(ganap.businessId);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const schedule: GanapScheduleModel = getGanapScheduleModel(ganap.startDate, ganap.endDate);
   const accessLost: boolean = announcements.hasLostAccess;
-  const scanState: AttendanceScanState = getAttendanceScanState(ganap, new Date());
+  const interactionsEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
+  const chatEnabled: boolean = useFeatureFlag('feature_ganap_chat', true);
+  const scanState: AttendanceScanState = interactionsEnabled ? getAttendanceScanState(ganap, new Date()) : 'hidden';
   const formBlocksQuery: UseQueryResult<FormBlock[], Error> = useFormBlocksQuery(ganap.id, 'POST_ATTENDANCE');
   const announcementReactionMutation = useAnnouncementReactionMutation();
   const [announcementReactionPendingId, setAnnouncementReactionPendingId] = useState<string | null>(null);
@@ -177,7 +180,7 @@ function EligibleEventHub({
         scanState={scanState}
         onBack={onBack}
         onShare={handleShare}
-        onOpenChat={onOpenChat}
+        onOpenChat={chatEnabled ? onOpenChat : undefined}
         onRefresh={handleRefresh}
         onRetryAnnouncements={(): void => {
           void announcements.refetch();

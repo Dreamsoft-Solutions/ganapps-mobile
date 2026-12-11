@@ -78,7 +78,7 @@ export interface EventHubViewProps {
   scanState: AttendanceScanState;
   onBack: () => void;
   onShare: () => void | Promise<void>;
-  /** Navigates to the focused Event Chat thread when Event Hub is eligible. */
+  /** Navigates to the focused Event Chat thread; omit to hide the chat button (`feature_ganap_chat` off). */
   onOpenChat?: () => void;
   /** Refetches the Event Hub's detail and announcement data together. */
   onRefresh: () => Promise<void>;
@@ -463,31 +463,22 @@ export function EventHubView({
             >
               <Share2 size={18} />
             </IconButton>
-            <IconButton
-              variant="glass"
-              disabled={!onOpenChat}
-              accessibilityLabel={
-                !onOpenChat
-                  ? 'Event chat coming soon'
-                  : chatEnabled
-                    ? 'Event chat'
-                    : 'Event chat, turned off by the organizer'
-              }
-              accessibilityHint={
-                !onOpenChat
-                  ? 'Event chat will be available in a later release'
-                  : chatEnabled
-                    ? 'Opens the Event Chat thread'
-                    : 'Opens past messages. New messages are off.'
-              }
-              onPress={onOpenChat ?? noop}
-            >
-              {chatEnabled ? (
-                <MessageCircle size={18} />
-              ) : (
-                <MessageCircleOff size={18} color={Colors[theme]['muted-foreground']} />
-              )}
-            </IconButton>
+            {onOpenChat ? (
+              <IconButton
+                variant="glass"
+                accessibilityLabel={chatEnabled ? 'Event chat' : 'Event chat, turned off by the organizer'}
+                accessibilityHint={
+                  chatEnabled ? 'Opens the Event Chat thread' : 'Opens past messages. New messages are off.'
+                }
+                onPress={onOpenChat}
+              >
+                {chatEnabled ? (
+                  <MessageCircle size={18} />
+                ) : (
+                  <MessageCircleOff size={18} color={Colors[theme]['muted-foreground']} />
+                )}
+              </IconButton>
+            ) : null}
           </>
         }
       />

@@ -65,6 +65,10 @@ export interface FriendsHubViewProps {
   /** Pending incoming friend requests, shown on the Requests chip. */
   incomingCount: number;
   segment: FriendsHubViewSegment;
+  /** `feature_ganap_chat`: off hides the Chats segment and the event chat carousel. */
+  chatsEnabled: boolean;
+  /** `feature_friends`: off hides the Friends and Requests segments, Add friend, My code and privacy settings. */
+  friendsEnabled: boolean;
   requestDirection: FriendRequestDirection;
   summaries: ChatConversationSummary[];
   friends: FriendUserSummary[];
@@ -708,6 +712,8 @@ export function FriendsHubView({
   search,
   onSearchChange,
   incomingCount,
+  chatsEnabled,
+  friendsEnabled,
 }: FriendsHubViewProps): ReactElement {
   const { contentClearance } = useTabBarInsets();
   const theme = useResolvedTheme();
@@ -732,14 +738,16 @@ export function FriendsHubView({
         centered
         scrolled={scrolled}
         right={
-          <>
-            <IconButton accessibilityLabel="Add friend" onPress={onOpenAddFriend}>
-              <UserPlus size={20} color={muted} />
-            </IconButton>
-            <IconButton accessibilityLabel="More options" onPress={(): void => setIsMenuOpen(true)}>
-              <Ellipsis size={20} color={muted} />
-            </IconButton>
-          </>
+          friendsEnabled ? (
+            <>
+              <IconButton accessibilityLabel="Add friend" onPress={onOpenAddFriend}>
+                <UserPlus size={20} color={muted} />
+              </IconButton>
+              <IconButton accessibilityLabel="More options" onPress={(): void => setIsMenuOpen(true)}>
+                <Ellipsis size={20} color={muted} />
+              </IconButton>
+            </>
+          ) : undefined
         }
       >
         <View className="px-md pb-sm">
@@ -789,7 +797,7 @@ export function FriendsHubView({
         {segment === 'chats' ? <EventChatCarousel chats={carousel} onOpen={onOpenSummary} /> : null}
         <View className="px-md">
           <View accessibilityLabel="Chats section" className="mb-md flex-row gap-xs">
-            {HUB_SECTIONS.map(
+            {HUB_SECTIONS.filter(({ value }): boolean => (value === 'chats' ? chatsEnabled : friendsEnabled)).map(
               ({ value, label }): ReactElement => (
                 <Chip
                   key={value}

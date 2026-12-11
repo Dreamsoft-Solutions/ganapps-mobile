@@ -42,6 +42,10 @@ export interface UseFriendsOptions {
   goingEnabled?: boolean;
   /** Event title or friend name for the Chats and Friends lists; empty for none. */
   search?: string;
+  /** `feature_ganap_chat`: off skips the chat summaries query. Defaults to true. */
+  chatsEnabled?: boolean;
+  /** `feature_friends`: off skips every friends, requests, presence and code query. Defaults to true. */
+  friendsEnabled?: boolean;
 }
 
 /** Aggregate Friends hub result with query state and relationship actions. */
@@ -100,17 +104,22 @@ export function useFriends(options: UseFriendsOptions = {}): UseFriendsResult {
   const addFriendOpen: boolean = options.addFriendOpen ?? false;
   const [screenSession, setScreenSession] = useState<string | undefined>(undefined);
   const search: string = options.search ?? '';
-  const chatQuery: UseChatSummariesQueryResult = useChatSummariesQuery(segment === 'chats', search);
-  const friendsQuery: UseFriendsQueryResult = useFriendsQuery(segment === 'friends', search);
-  const incomingQuery: UseFriendRequestsQueryResult = useFriendRequestsQuery('incoming', true);
+  const chatsEnabled: boolean = options.chatsEnabled ?? true;
+  const friendsEnabled: boolean = options.friendsEnabled ?? true;
+  const chatQuery: UseChatSummariesQueryResult = useChatSummariesQuery(chatsEnabled && segment === 'chats', search);
+  const friendsQuery: UseFriendsQueryResult = useFriendsQuery(friendsEnabled && segment === 'friends', search);
+  const incomingQuery: UseFriendRequestsQueryResult = useFriendRequestsQuery('incoming', friendsEnabled);
   const outgoingQuery: UseFriendRequestsQueryResult = useFriendRequestsQuery(
     'outgoing',
-    shouldLoadOutgoingRequests(segment, requestDirection, addFriendOpen),
+    friendsEnabled && shouldLoadOutgoingRequests(segment, requestDirection, addFriendOpen),
   );
   const requestsQuery: UseFriendRequestsQueryResult = requestDirection === 'incoming' ? incomingQuery : outgoingQuery;
-  const presenceQuery: UseQueryResult<FriendPresenceResponse, Error> = useFriendPresenceQuery(screenSession, true);
-  const goingQuery: UseFriendGoingQueryResult = useFriendGoingQuery(options.goingEnabled ?? false);
-  const codeQuery: UseQueryResult<FriendCode, Error> = useFriendsCodeQuery(codeOpen);
+  const presenceQuery: UseQueryResult<FriendPresenceResponse, Error> = useFriendPresenceQuery(
+    screenSession,
+    friendsEnabled,
+  );
+  const goingQuery: UseFriendGoingQueryResult = useFriendGoingQuery(friendsEnabled && (options.goingEnabled ?? false));
+  const codeQuery: UseQueryResult<FriendCode, Error> = useFriendsCodeQuery(friendsEnabled && codeOpen);
   const lookupMutation = useLookupFriendMutation();
   const createRequestMutation = useCreateFriendRequestMutation();
   const acceptRequestMutation = useAcceptFriendRequestMutation();

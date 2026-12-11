@@ -11,6 +11,7 @@ import { AppTabBar } from '@/components/navigation/AppTabBar';
 import { Routes } from '@/constants/routes';
 import { useAuthQuery } from '@/hooks/queries/useAuthQuery';
 import { chatQueryKeys, useChatSummariesQuery } from '@/hooks/queries/useChatQuery';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { type ChatConnectionState, chatSocketClient } from '@/services/chat-socket.service';
 import { startFriendPresenceHeartbeat } from '@/services/friend-presence.service';
 import {
@@ -57,7 +58,9 @@ export default function AppLayout(): ReactElement {
   const isRouterReady: boolean = Boolean(rootNavigationState?.key);
   const isVerifiedUserReady: boolean = user?.isVerified === true;
   const isNotificationReady: boolean = isVerifiedUserReady && !needsOnboarding(user ?? null);
-  const { hasUnreadMessages } = useChatSummariesQuery(isNotificationReady);
+  const chatEnabled: boolean = useFeatureFlag('feature_ganap_chat', true);
+  const friendsEnabled: boolean = useFeatureFlag('feature_friends', true);
+  const { hasUnreadMessages } = useChatSummariesQuery(chatEnabled && isNotificationReady);
   const liveGlass: boolean = useLiveGlassEnabled();
 
   useEffect((): (() => void) | undefined => {
@@ -126,9 +129,9 @@ export default function AppLayout(): ReactElement {
   }, [isVerifiedUserReady, user?.id]);
 
   useEffect((): (() => void) | undefined => {
-    if (!isVerifiedUserReady || user?.id === undefined) return undefined;
+    if (!friendsEnabled || !isVerifiedUserReady || user?.id === undefined) return undefined;
     return startFriendPresenceHeartbeat();
-  }, [isVerifiedUserReady, user?.id]);
+  }, [friendsEnabled, isVerifiedUserReady, user?.id]);
 
   if (isLoading) {
     return <Loading message="Loading" />;
