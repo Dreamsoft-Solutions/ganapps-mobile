@@ -45,9 +45,10 @@ export function isChatForbidden(error: Error | null | undefined): boolean {
 /**
  * Returns whether the platform-wide chat feature flags are off.
  *
- * REST guard 403s carry errorCode FORBIDDEN with the stable message
- * `Feature "<key>" is currently disabled`; service and socket 403s carry
- * errorCode FEATURE_DISABLED. Either form matches.
+ * Current servers send errorCode FEATURE_DISABLED with a readable message. Older
+ * servers sent errorCode FORBIDDEN with `Feature "<key>" is currently disabled`,
+ * which parseApiError rewrites to `The <label> feature is currently disabled.`
+ * Every form matches.
  *
  * @param error - Query or mutation error
  * @returns True when chat is turned off for everyone
@@ -57,7 +58,7 @@ export function isChatFeatureDisabled(error: Error | null | undefined): boolean 
   const normalized: ChatNormalizedError = asChatError(error);
   return (
     normalized.errorCode === 'FEATURE_DISABLED' ||
-    (normalized.status === 403 && /^Feature ".+" is currently disabled$/.test(normalized.message))
+    (normalized.status === 403 && / feature is currently disabled\.$/.test(normalized.message))
   );
 }
 

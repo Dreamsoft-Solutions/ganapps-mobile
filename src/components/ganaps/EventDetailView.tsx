@@ -65,6 +65,8 @@ interface EventDetailViewProps {
   /** Refetches the route-owned Event Details query. */
   onRefresh: () => Promise<void>;
   onShare: () => void | Promise<void>;
+  /** `feature_user_ganap_interactions`: off hides like, save, and the action bar (join, leave, report). */
+  interactionsEnabled: boolean;
   onToggleLike: () => void | Promise<void>;
   onToggleSave: () => void | Promise<void>;
   onPrimaryAction: () => void | Promise<void>;
@@ -262,6 +264,7 @@ export function EventDetailView({
   onBack,
   onRefresh,
   onShare,
+  interactionsEnabled,
   onToggleLike,
   onToggleSave,
   onPrimaryAction,
@@ -358,7 +361,7 @@ export function EventDetailView({
       <ScrollView
         testID="event-detail-scroll"
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: actionBarHeight + Spacing.md }}
+        contentContainerStyle={{ paddingBottom: (interactionsEnabled ? actionBarHeight : insets.bottom) + Spacing.md }}
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>): void =>
           setCollapsed(isCoverCollapsed(event, HERO_HEIGHT))
         }
@@ -420,40 +423,46 @@ export function EventDetailView({
             >
               <Share2 size={18} />
             </IconButton>
-            <IconButton
-              variant="glass"
-              selected={isLiked}
-              disabled={isLikePending}
-              accessibilityLabel={isLiked ? 'Unlike event' : 'Like event'}
-              onPress={(): void => {
-                void onToggleLike();
-              }}
-            >
-              <Heart size={18} color={likeColor} fill={isLiked ? likeColor : 'none'} />
-            </IconButton>
-            <IconButton
-              variant="glass"
-              selected={isSaved}
-              disabled={isSavePending}
-              accessibilityLabel={isSaved ? 'Unsave event' : 'Save event'}
-              onPress={(): void => {
-                void onToggleSave();
-              }}
-            >
-              <Bookmark size={18} color={saveColor} fill={isSaved ? saveColor : 'none'} />
-            </IconButton>
+            {interactionsEnabled ? (
+              <>
+                <IconButton
+                  variant="glass"
+                  selected={isLiked}
+                  disabled={isLikePending}
+                  accessibilityLabel={isLiked ? 'Unlike event' : 'Like event'}
+                  onPress={(): void => {
+                    void onToggleLike();
+                  }}
+                >
+                  <Heart size={18} color={likeColor} fill={isLiked ? likeColor : 'none'} />
+                </IconButton>
+                <IconButton
+                  variant="glass"
+                  selected={isSaved}
+                  disabled={isSavePending}
+                  accessibilityLabel={isSaved ? 'Unsave event' : 'Save event'}
+                  onPress={(): void => {
+                    void onToggleSave();
+                  }}
+                >
+                  <Bookmark size={18} color={saveColor} fill={isSaved ? saveColor : 'none'} />
+                </IconButton>
+              </>
+            ) : null}
           </>
         }
       />
 
-      <EventActionBar
-        model={actionModel}
-        isPending={isPrimaryPending}
-        onPrimaryAction={onPrimaryAction}
-        onSecondaryAction={onSecondaryAction}
-        onReport={onReport}
-        onHeight={setActionBarHeight}
-      />
+      {interactionsEnabled ? (
+        <EventActionBar
+          model={actionModel}
+          isPending={isPrimaryPending}
+          onPrimaryAction={onPrimaryAction}
+          onSecondaryAction={onSecondaryAction}
+          onReport={onReport}
+          onHeight={setActionBarHeight}
+        />
+      ) : null}
     </View>
   );
 }

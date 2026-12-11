@@ -102,7 +102,6 @@ export const ErrorMessages: Record<string, string> = {
   [ErrorCodes.UNSEND_WINDOW_EXPIRED]: 'This message can no longer be unsent.',
   [ErrorCodes.REACTION_NOT_ALLOWED]: 'Reactions are unavailable for this message.',
   [ErrorCodes.ANNOUNCEMENT_ACK_NOT_ALLOWED]: 'This acknowledgement is no longer available.',
-  [ErrorCodes.FEATURE_DISABLED]: 'This chat feature is temporarily unavailable.',
 };
 
 export type ErrorCode = keyof typeof ErrorCodes;

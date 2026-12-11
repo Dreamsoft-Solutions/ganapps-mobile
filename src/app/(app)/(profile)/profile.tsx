@@ -28,6 +28,7 @@ import { useJoinedGanaps } from '@/hooks/useJoinedGanaps';
 import { useProfilePrompt } from '@/hooks/useProfilePrompt';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useSavedGanaps } from '@/hooks/useSavedGanaps';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import type { JoinedGanap } from '@/types/profile.types';
 import { formatEventDistance } from '@/utils/event-sections';
@@ -68,8 +69,10 @@ export default function ProfileScreen(): ReactElement {
   const router = useRouter();
   const { contentClearance } = useTabBarInsets();
   const profileQuery = useAuthQuery();
+  const interactionsEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
+  const friendsEnabled: boolean = useFeatureFlag('feature_friends', true);
   const joinedGanaps = useJoinedGanaps(PROFILE_JOINED_PAGE_SIZE);
-  const friendsQuery = useFriendsQuery();
+  const friendsQuery = useFriendsQuery(friendsEnabled);
   const savedGanaps = useSavedGanaps(1);
   const profilePrompt = useProfilePrompt();
   const now: Date = useEventTime();
@@ -102,7 +105,7 @@ export default function ProfileScreen(): ReactElement {
     loading: savedGanaps.isLoading,
     failed: Boolean(savedGanaps.error),
   });
-  const stats: ProfileStat[] = [
+  const allStats: ProfileStat[] = [
     {
       key: 'joined',
       label: 'Joined',
@@ -125,6 +128,9 @@ export default function ProfileScreen(): ReactElement {
       onPress: (): void => router.push(Routes.app.ganaps),
     },
   ];
+  const stats: ProfileStat[] = allStats.filter((stat: ProfileStat): boolean =>
+    stat.key === 'friends' ? friendsEnabled : interactionsEnabled,
+  );
   const refresh = (): void => {
     setRefreshing(true);
     void Promise.allSettled([
@@ -190,39 +196,41 @@ export default function ProfileScreen(): ReactElement {
           )}
         </View>
 
-        <View className="mb-lg px-md">
-          <View className="mb-sm flex-row items-center justify-between">
-            <Text className="text-label-md uppercase tracking-widest text-muted-foreground">Joined events</Text>
-            {showSeeAll && (
-              <Button variant="link" onPress={(): void => router.push(Routes.profileJoined)}>
-                See all
-              </Button>
+        {interactionsEnabled ? (
+          <View className="mb-lg px-md">
+            <View className="mb-sm flex-row items-center justify-between">
+              <Text className="text-label-md uppercase tracking-widest text-muted-foreground">Joined events</Text>
+              {showSeeAll && (
+                <Button variant="link" onPress={(): void => router.push(Routes.profileJoined)}>
+                  See all
+                </Button>
+              )}
+            </View>
+
+            {joinedGanaps.isLoading ? (
+              <View className="h-32">
+                <Loading message="Loading joined events" />
+              </View>
+            ) : joinedGanaps.failure ? (
+              <View className="h-48">
+                <ErrorView error={joinedGanaps.failure} onRetry={(): void => void joinedGanaps.refetch()} />
+              </View>
+            ) : joinedGanaps.items.length === 0 ? (
+              <Text className="text-body-md text-muted-foreground">Events you join will appear here.</Text>
+            ) : (
+              joinedGanaps.items.map(
+                (ganap: JoinedGanap): ReactElement => (
+                  <MyEventCard
+                    key={ganap.id}
+                    ganap={ganap}
+                    note={formatEventDistance(ganap, now)}
+                    onPress={(): void => router.push(Routes.ganapDetail(ganap.id, 'my-events'))}
+                  />
+                ),
+              )
             )}
           </View>
-
-          {joinedGanaps.isLoading ? (
-            <View className="h-32">
-              <Loading message="Loading joined events" />
-            </View>
-          ) : joinedGanaps.failure ? (
-            <View className="h-48">
-              <ErrorView error={joinedGanaps.failure} onRetry={(): void => void joinedGanaps.refetch()} />
-            </View>
-          ) : joinedGanaps.items.length === 0 ? (
-            <Text className="text-body-md text-muted-foreground">Events you join will appear here.</Text>
-          ) : (
-            joinedGanaps.items.map(
-              (ganap: JoinedGanap): ReactElement => (
-                <MyEventCard
-                  key={ganap.id}
-                  ganap={ganap}
-                  note={formatEventDistance(ganap, now)}
-                  onPress={(): void => router.push(Routes.ganapDetail(ganap.id, 'my-events'))}
-                />
-              ),
-            )
-          )}
-        </View>
+        ) : null}
       </ScrollView>
       <CoverHeader
         title={displayName}
@@ -233,9 +241,11 @@ export default function ProfileScreen(): ReactElement {
             <IconButton variant="glass" accessibilityLabel="Edit profile" onPress={openEdit}>
               <PenLine size={20} />
             </IconButton>
-            <IconButton variant="glass" accessibilityLabel="Show my code" onPress={(): void => setIsCodeOpen(true)}>
-              <QrCode size={20} />
-            </IconButton>
+            {friendsEnabled ? (
+              <IconButton variant="glass" accessibilityLabel="Show my code" onPress={(): void => setIsCodeOpen(true)}>
+                <QrCode size={20} />
+              </IconButton>
+            ) : null}
             <IconButton
               variant="glass"
               accessibilityLabel="Open settings"

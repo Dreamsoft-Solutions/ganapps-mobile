@@ -26,6 +26,7 @@ import { PressableScale } from '@/components/common/PressableScale';
 import { Text } from '@/components/common/Text';
 import { Assets } from '@/constants/assets';
 import { Colors, Spacing } from '@/constants/theme';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useAuthStore } from '@/store/auth.store';
 import { type TabBarState, useTabBarStore } from '@/store/tab-bar.store';
@@ -236,10 +237,21 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
   const reduceMotion: boolean = useReducedMotion();
   const [islandWidth, setIslandWidth] = useState<number>(0);
 
-  const tabCount: number = TAB_ROUTES.length;
+  // The Chats tab holds Event Chat and Friends (Direct Chat needs friends); hide it when both are off.
+  const eventChatEnabled: boolean = useFeatureFlag('feature_ganap_chat', true);
+  const friendsEnabled: boolean = useFeatureFlag('feature_friends', true);
+  const chatTabEnabled: boolean = eventChatEnabled || friendsEnabled;
+  // The Events tab lists joined and saved Ganaps, which sit behind the interactions flag.
+  const eventsTabEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
+  const tabs: TabRoute[] = TAB_ROUTES.filter(
+    (tab: TabRoute): boolean => (tab.key !== 'chat' || chatTabEnabled) && (tab.key !== 'events' || eventsTabEnabled),
+  );
+  const activeIndex: number = tabs.findIndex((tab: TabRoute): boolean => tab.name === state.routes[state.index]?.name);
+
+  const tabCount: number = tabs.length;
   const lensWidth: number =
     islandWidth > 0 ? (islandWidth - 2 * ISLAND_PADDING - (tabCount - 1) * TAB_GAP) / tabCount : 0;
-  const lensStyle = useLens(state.index, lensWidth > 0 ? lensWidth + TAB_GAP : 0);
+  const lensStyle = useLens(Math.max(activeIndex, 0), lensWidth > 0 ? lensWidth + TAB_GAP : 0);
 
   const shown = useSharedValue<number>(hidden ? 0 : 1);
   const backdrop = useGlassBackdropControls();
@@ -321,8 +333,8 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
             <Capsule tone="primary" style={{ flexGrow: 1 }} />
           </Animated.View>
         ) : null}
-        {TAB_ROUTES.map((tab: TabRoute, index: number): ReactNode => {
-          const isActive: boolean = state.index === index;
+        {tabs.map((tab: TabRoute, index: number): ReactNode => {
+          const isActive: boolean = activeIndex === index;
           const hasUnreadForTab: boolean = tab.key === 'chat' && hasUnreadMessages;
           const ink: string = isActive ? Colors[theme]['primary-foreground'] : Colors[theme]['on-glass-muted'];
 

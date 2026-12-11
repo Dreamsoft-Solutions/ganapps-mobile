@@ -64,6 +64,7 @@ export function getFriendRetryAt(error: Error | null | undefined): string | null
 export function getFriendErrorMessage(error: Error | null | undefined, fallback: string): string {
   if (!error) return fallback;
   const errorCode: string | undefined = (error as ParsedApiError).errorCode;
+  if (errorCode === ErrorCodes.FEATURE_DISABLED) return error.message || fallback;
   if (errorCode === ErrorCodes.FRIEND_CODE_NOT_FOUND) return 'That Friend Code is not available.';
   if (errorCode === ErrorCodes.SOCIAL_TARGET_UNAVAILABLE) return 'This person is not available to add.';
   if (errorCode === ErrorCodes.ALREADY_FRIENDS) return 'You are already friends.';
