@@ -34,7 +34,7 @@ jobs:
       # This repo uses npm, not pnpm. `ci` installs strictly from the lockfile
       # and fails if package.json and package-lock.json have drifted.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Check navigation documentation
         run: node scripts/check-docs.mjs
