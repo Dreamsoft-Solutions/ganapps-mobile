@@ -12,6 +12,8 @@ const ticketPassKey = (ticketId: string): string => `ganapps_ticket_pass_${ticke
 export interface TicketPass {
   ticket: HeldTicket;
   credential: TicketCredential;
+  /** The holder's name as shown at the door; the profile is not loaded without signal. */
+  holder: string;
 }
 
 async function readTicketPassIds(): Promise<string[]> {

@@ -37,7 +37,12 @@ type PassState =
  * The ticket's pass: the copy in secure storage first, so it shows without signal, then a fresh credential when
  * the server answers. The secret never goes through the query cache.
  */
-function useTicketPass(ticketId: string, liveTicket: HeldTicket | undefined, listed: boolean): PassState {
+function useTicketPass(
+  ticketId: string,
+  liveTicket: HeldTicket | undefined,
+  listed: boolean,
+  holder: string,
+): PassState {
   const [state, setState] = useState<PassState>({ status: 'loading' });
 
   useEffect((): (() => void) => {
@@ -57,7 +62,7 @@ function useTicketPass(ticketId: string, liveTicket: HeldTicket | undefined, lis
       }
       try {
         const credential: TicketCredential = await ticketingAPI.getCredential(ticketId);
-        const pass: TicketPass = { ticket, credential };
+        const pass: TicketPass = { ticket, credential, holder: holder || stored?.holder || '' };
         await secureStorage.setTicketPass(pass);
         if (active) setState({ status: 'ready', pass });
       } catch (error: unknown) {
@@ -71,7 +76,7 @@ function useTicketPass(ticketId: string, liveTicket: HeldTicket | undefined, lis
     return (): void => {
       active = false;
     };
-  }, [ticketId, liveTicket, listed]);
+  }, [ticketId, liveTicket, listed, holder]);
 
   return state;
 }
@@ -138,7 +143,8 @@ export default function ETicketRoute(): ReactElement {
   const liveTicket: HeldTicket | undefined = ticketsQuery.data?.find(
     (ticket: HeldTicket): boolean => ticket.id === ticketId,
   );
-  const passState: PassState = useTicketPass(ticketId, liveTicket, ticketsQuery.isSuccess);
+  const accountName: string = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.username : '';
+  const passState: PassState = useTicketPass(ticketId, liveTicket, ticketsQuery.isSuccess, accountName);
   const pass: TicketPass | undefined = passState.status === 'ready' ? passState.pass : undefined;
   const qr: string | null = useDoorQr(pass?.credential);
 
@@ -182,7 +188,7 @@ export default function ETicketRoute(): ReactElement {
   const ticket: HeldTicket = liveTicket ?? pass.ticket;
   const used: boolean = ticket.usedAt !== null;
   const invalid: boolean = ticket.voidedAt !== null;
-  const holder: string = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.username : '';
+  const holder: string = accountName || pass.holder;
   const canSend: boolean = friendsOn && ticket.canSend && !used && !invalid && liveTicket !== undefined;
 
   return (
