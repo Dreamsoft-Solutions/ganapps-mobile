@@ -72,6 +72,7 @@ export function VenueLayoutPicker({ layout, types, selectedTypeId, onSelect }: V
     const state: SpotState = spotState(spot, typeOf(spot));
     if (state !== 'free' && state !== 'partly') return;
     void Haptics.selectionAsync();
+    setFloorId(spot.floorId);
     onSelect(spot);
   };
 
