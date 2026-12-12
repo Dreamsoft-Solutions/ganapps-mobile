@@ -153,6 +153,11 @@ export default function GanapDetailScreen(): ReactElement {
       return;
     }
 
+    if (action === 'buy-tickets') {
+      router.push(Routes.ganapTickets(ganap.id));
+      return;
+    }
+
     if (action === 'join') {
       const result = await join(ganap.id);
       if (result.requiresForm === true) {

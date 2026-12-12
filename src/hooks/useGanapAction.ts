@@ -2,6 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { FormBlock, GanapDetail } from '@/types/ganap.types';
 import { type GanapActionModel, getGanapActionModel } from '@/utils/ganap-detail';
 import { useFormBlocksQuery } from './queries/useGanapsQuery';
+import { useFeatureFlag } from './useFeatureFlag';
 
 /** The Event Details action for the signed-in User's registration. */
 export interface UseGanapActionResult {
@@ -30,6 +31,7 @@ export interface UseGanapActionResult {
  */
 export function useGanapAction(ganap: GanapDetail | undefined, now: Date): UseGanapActionResult {
   const registration = ganap?.myRegistration;
+  const ticketingOn: boolean = useFeatureFlag('feature_ticketing');
   const needsFormCheck: boolean =
     registration?.status === 'PENDING' && registration.registrationFormSubmittedAt === null;
   const formBlocksQuery: UseQueryResult<FormBlock[], Error> = useFormBlocksQuery(ganap?.id ?? '', 'REGISTRATION', {
@@ -49,7 +51,15 @@ export function useGanapAction(ganap: GanapDetail | undefined, now: Date): UseGa
   const hasRegistrationForm: boolean = blocks === undefined ? likelyHasForm : blocks.length > 0;
 
   return {
-    actionModel: ganap ? getGanapActionModel(ganap, now, hasRegistrationForm, feedbackFormPending) : null,
+    actionModel: ganap
+      ? getGanapActionModel(
+          ganap,
+          now,
+          hasRegistrationForm,
+          feedbackFormPending,
+          ticketingOn && ganap.isTicketed === true,
+        )
+      : null,
     isResolving,
   };
 }

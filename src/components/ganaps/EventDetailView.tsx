@@ -166,7 +166,8 @@ function EventDetailContent({
           value={capacity.summary}
         >
           {capacity.detail && <Text className="mt-1 text-body-md text-muted-foreground">{capacity.detail}</Text>}
-          {ganap.requiresApproval && !capacity.isFull && (
+          {/* A ticketed Ganap has no approval step: the payment is the way in. */}
+          {ganap.requiresApproval && !ganap.isTicketed && !capacity.isFull && (
             <Text className="mt-1 text-body-md text-muted-foreground">Organizer approval required</Text>
           )}
         </DetailRow>
