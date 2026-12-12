@@ -12,6 +12,10 @@ import { useAuthStore } from '@/store/auth.store';
 import type { FormBlock, GanapDetail, RegistrationStatus } from '@/types/ganap.types';
 
 vi.mock('expo-secure-store', () => ({}));
+// The flag hook reads Remote Config, a native module the test runner cannot load.
+vi.mock('@/hooks/useFeatureFlag', () => ({
+  useFeatureFlag: (_key: string, fallback = false): boolean => fallback,
+}));
 
 const NOW: Date = new Date('2026-11-20T02:00:00.000Z');
 const TIMESTAMP = '2026-11-19T02:00:00.000Z';

@@ -28,6 +28,10 @@ vi.mock('expo-router', () => ({
   useFocusEffect: useEffect,
 }));
 vi.mock('expo-secure-store', () => ({}));
+// The flag hook reads Remote Config, a native module the test runner cannot load.
+vi.mock('@/hooks/useFeatureFlag', () => ({
+  useFeatureFlag: (_key: string, fallback = false): boolean => fallback,
+}));
 vi.mock('react-native', () => ({
   AppState: {
     currentState: 'active',
