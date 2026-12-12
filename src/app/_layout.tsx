@@ -53,12 +53,12 @@ function isShareLinkRoute(segments: readonly string[]): boolean {
 }
 
 /**
- * The app routes a guest may open while the public Home (`feature_public_home`) is on: Home and
+ * The app routes a guest may open while the public Home (`feature_public_home`) is on: Home, its map and
  * Ganap detail. Every other app route, and every action, needs a session.
  */
 function isGuestRoute(segments: readonly string[]): boolean {
   if (segments[0] !== '(app)' || segments[1] !== '(home)') return false;
-  return segments.length === 2 || (segments.length === 3 && segments[2] === '[ganap-id]');
+  return segments.length === 2 || (segments.length === 3 && (segments[2] === '[ganap-id]' || segments[2] === 'map'));
 }
 
 /** Sign-in for a guest who reached an app route; returns to the Ganap it concerns, when there is one. */
@@ -68,6 +68,12 @@ function guestSignInRoute(params: Record<string, string | string[] | undefined>)
     ? Routes.auth.loginForGanapShare(ganapId)
     : Routes.auth.login;
 }
+
+/**
+ * How long a signed-out launch waits for Remote Config before choosing Home or Welcome. Long enough
+ * for a normal fetch, short enough that an offline launch is not held on the splash.
+ */
+const FLAGS_WAIT_MS = 3000;
 
 /** True on the Welcome screen itself: the `(public)` group's index, with nothing after it. */
 function isWelcomeRoute(segments: readonly string[]): boolean {
@@ -85,8 +91,14 @@ function RootLayoutNav(): ReactElement {
   const userId = useAuthStore((s) => s.user?.id);
   const [hasHiddenSplash, setHasHiddenSplash] = useState(false);
   const { success: migrationsReady, error: migrationError } = useMigrations(db, migrations);
-  /** True once the session and the local database are usable, so the stack may mount. */
-  const ready: boolean = isHydrated && migrationsReady;
+  /** Remote Config answered (or the wait ran out), so feature flags hold their real values. */
+  const [flagsReady, setFlagsReady] = useState<boolean>(false);
+  /**
+   * True once the session and the local database are usable, so the stack may mount. Signed out, it
+   * also waits for the flags: Home and Welcome depend on `feature_public_home`, and a Home first drawn
+   * with the flag still at its default does not bring its ranked sheet up when the flag turns on.
+   */
+  const ready: boolean = isHydrated && migrationsReady && (token !== null || flagsReady);
   const welcomeShown = useSplashStore((s: SplashState): boolean => s.welcomeShown);
   /** v2: a signed-out launch opens Home. Until Remote Config answers this is the local default. */
   const guestHome: boolean = useFeatureFlag('feature_public_home');
@@ -106,8 +118,17 @@ function RootLayoutNav(): ReactElement {
 
   useEffect(() => {
     useAuthStore.getState().hydrate();
-    remoteConfigService.initialize();
+    let active = true;
+    const waited = new Promise<void>((resolve): void => {
+      setTimeout(resolve, FLAGS_WAIT_MS);
+    });
+    void Promise.race([remoteConfigService.initialize(), waited]).then((): void => {
+      if (active) setFlagsReady(true);
+    });
     NavigationBar.setHidden(true);
+    return (): void => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -138,6 +159,9 @@ function RootLayoutNav(): ReactElement {
   useEffect(() => {
     if (!isHydrated || !migrationsReady) return;
 
+    // Signed out, Home or Welcome depends on `feature_public_home`: decide once it is known.
+    if (token === null && !flagsReady) return;
+
     const segment = segments[0];
     const isIncomingShareLink: boolean = isShareLinkRoute(segments);
 
@@ -152,7 +176,17 @@ function RootLayoutNav(): ReactElement {
     } else if (token !== null && isUnauthenticatedGroup(segment) && !isIncomingShareLink && !hasPendingShareReturn) {
       router.replace(Routes.app.home);
     }
-  }, [token, isHydrated, migrationsReady, segments, router, hasPendingShareReturn, guestHome, searchParams]);
+  }, [
+    token,
+    isHydrated,
+    migrationsReady,
+    segments,
+    router,
+    hasPendingShareReturn,
+    guestHome,
+    flagsReady,
+    searchParams,
+  ]);
 
   // A database that failed to migrate fails confusingly later — every read hits a
   // missing table — so surface it here rather than letting the app start broken.

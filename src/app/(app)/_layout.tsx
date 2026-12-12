@@ -51,7 +51,11 @@ export default function AppLayout(): ReactElement {
   const rootNavigationState = useRootNavigationState();
   const { data: user, isLoading } = useAuthQuery();
   const hideTabBar: boolean = shouldHideAppTabBar(segments);
-  const isMapShowing: boolean = segments.at(-1) === MAP_TAB;
+  // v2: the tab's root is the feed Home, and the map is the pushed `map` screen.
+  const feedHome: boolean = useFeatureFlag('feature_public_home');
+  const isMapShowing: boolean = feedHome
+    ? segments.at(-2) === MAP_TAB && segments.at(-1) === 'map'
+    : segments.at(-1) === MAP_TAB;
   const [pendingNotificationTarget, setPendingNotificationTarget] = useState<Href | null>((): Href | null =>
     getPendingNotificationTarget(),
   );

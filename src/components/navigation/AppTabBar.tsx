@@ -248,9 +248,11 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
   const chatTabEnabled: boolean = eventChatEnabled || friendsEnabled;
   // The Events tab lists joined and saved Ganaps, which sit behind the interactions flag.
   const eventsTabEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
+  // v2: the first tab is the feed Home, which opens the map.
+  const feedHome: boolean = useFeatureFlag('feature_public_home');
   const tabs: TabRoute[] = TAB_ROUTES.filter(
     (tab: TabRoute): boolean => (tab.key !== 'chat' || chatTabEnabled) && (tab.key !== 'events' || eventsTabEnabled),
-  );
+  ).map((tab: TabRoute): TabRoute => (feedHome && tab.key === 'map' ? { ...tab, label: 'Home' } : tab));
   const activeIndex: number = tabs.findIndex((tab: TabRoute): boolean => tab.name === state.routes[state.index]?.name);
 
   const tabCount: number = tabs.length;

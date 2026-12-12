@@ -12,7 +12,7 @@ import { Routes } from '@/constants/routes';
 import { BorderRadius, Colors, Spacing } from '@/constants/theme';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { BusinessGanap } from '@/types/business.types';
-import type { RegistrationStatus } from '@/types/ganap.types';
+import type { GanapListItem, RegistrationStatus } from '@/types/ganap.types';
 import type { JoinedGanap, SavedGanap } from '@/types/profile.types';
 import { formatFeedEventTimeRange } from '@/utils/formatting';
 import { resolveEventLogo, resolveImageUrl } from '@/utils/image-url';
@@ -41,9 +41,10 @@ export type FriendGoingEvent = Pick<SavedGanap, 'id' | 'title' | 'startDate' | '
 export interface MyEventCardProps {
   /**
    * A joined event (shows its registration and feedback form), a saved one (shows the save toggle), a Business's
-   * event on its organization page, or a friend's Going event (no organizer line, calendar thumbnail).
+   * event on its organization page, a Ganap on the feed Home, or a friend's Going event (no organizer line,
+   * calendar thumbnail).
    */
-  ganap: JoinedGanap | SavedGanap | BusinessGanap | FriendGoingEvent;
+  ganap: JoinedGanap | SavedGanap | BusinessGanap | GanapListItem | FriendGoingEvent;
   /** A muted note after the status, such as `In 3 days` or `Saved today`; `null` for none. */
   note: string | null;
   /** Opens the event. */
@@ -57,7 +58,9 @@ export interface MyEventCardProps {
 /**
  * Narrows a My events row to a joined one.
  */
-function isJoined(ganap: JoinedGanap | SavedGanap | BusinessGanap | FriendGoingEvent): ganap is JoinedGanap {
+function isJoined(
+  ganap: JoinedGanap | SavedGanap | BusinessGanap | GanapListItem | FriendGoingEvent,
+): ganap is JoinedGanap {
   return 'registrationStatus' in ganap;
 }
 
@@ -65,8 +68,8 @@ function isJoined(ganap: JoinedGanap | SavedGanap | BusinessGanap | FriendGoingE
  * Narrows to an event that carries its organizer and images.
  */
 function isListed(
-  ganap: JoinedGanap | SavedGanap | BusinessGanap | FriendGoingEvent,
-): ganap is JoinedGanap | SavedGanap | BusinessGanap {
+  ganap: JoinedGanap | SavedGanap | BusinessGanap | GanapListItem | FriendGoingEvent,
+): ganap is JoinedGanap | SavedGanap | BusinessGanap | GanapListItem {
   return 'businessId' in ganap;
 }
 
@@ -91,12 +94,12 @@ export function MyEventCard({ ganap, note, onPress, onUnsave, showOrganizer = tr
   const theme = useResolvedTheme();
   const router = useRouter();
   const liveGlass: boolean = useLiveGlassEnabled();
-  const listed: JoinedGanap | SavedGanap | BusinessGanap | null = isListed(ganap) ? ganap : null;
+  const listed: JoinedGanap | SavedGanap | BusinessGanap | GanapListItem | null = isListed(ganap) ? ganap : null;
   const organizer: string | null = listed && showOrganizer ? listed.businessName : null;
   const pinUrl: string | null = resolveImageUrl(listed?.mapPinImage);
   const logo: string | null = listed ? resolveEventLogo(listed) : null;
   const banner: string | null = listed
-    ? (resolveImageUrl(listed.bannerImage) ?? resolveImageUrl(listed.coverImage))
+    ? (resolveImageUrl('bannerImage' in listed ? listed.bannerImage : null) ?? resolveImageUrl(listed.coverImage))
     : null;
   const cover = useImage(liveGlass && banner ? banner : null);
   const [pressed, setPressed] = useState<boolean>(false);

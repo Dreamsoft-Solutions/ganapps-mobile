@@ -41,6 +41,8 @@ export interface RouteTable {
     chat: Href;
     profile: Href;
   };
+  /** The map, pushed from the feed Home (v2); `focusSearch` opens it with the search field focused. */
+  homeMap: (focusSearch?: boolean) => Href;
   profileEdit: Href;
   profileSettings: Href;
   profileBlockedUsers: Href;
@@ -135,6 +137,9 @@ export const Routes: RouteTable = {
     chat: { pathname: '/(app)/(chat)/chat' },
     profile: { pathname: '/(app)/(profile)/profile' },
   },
+
+  homeMap: (focusSearch?: boolean): Href =>
+    focusSearch ? { pathname: '/(app)/(home)/map', params: { search: '1' } } : { pathname: '/(app)/(home)/map' },
 
   profileEdit: { pathname: '/(app)/(profile)/edit' },
   profileSettings: { pathname: '/(app)/(profile)/settings' },
