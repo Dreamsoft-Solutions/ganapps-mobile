@@ -91,15 +91,15 @@ export function GanapFeedCard({ ganap, onPress, fill = false }: GanapFeedCardPro
       onAccessibilityAction={(event: AccessibilityActionEvent): void => {
         if (event.nativeEvent.actionName === 'viewBusiness') openBusiness();
       }}
-      className={fill ? 'flex-1 active:opacity-80' : 'active:opacity-80'}
+      className={fill ? 'grow active:opacity-80' : 'active:opacity-80'}
     >
       <Glass
         variant="strong"
         radius={BorderRadius.xl}
         image={cover}
-        className={fill ? 'mb-sm flex-1 p-md' : 'mb-sm p-md'}
+        className={fill ? 'mb-sm grow p-md' : 'mb-sm p-md'}
       >
-        <View className={fill ? 'flex-1 flex-row gap-sm' : 'flex-row gap-sm'}>
+        <View className={fill ? 'grow flex-row gap-sm' : 'flex-row gap-sm'}>
           <View className="h-28 w-28 overflow-hidden rounded-lg bg-muted">
             {ganap.coverImage ? (
               <Image
