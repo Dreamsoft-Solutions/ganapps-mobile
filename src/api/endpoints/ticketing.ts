@@ -1,5 +1,11 @@
 import axiosInstance from '../axios-instance';
-import type { BuyerTicketTypes, CreateTicketOrderInput, TicketOrder } from '@/types/ticketing.types';
+import type {
+  BuyerTicketTypes,
+  CreateTicketOrderInput,
+  HeldTicket,
+  TicketCredential,
+  TicketOrder,
+} from '@/types/ticketing.types';
 
 /** Buying tickets for a ticketed Ganap. */
 export const ticketingAPI = {
@@ -14,4 +20,15 @@ export const ticketingAPI = {
   /** The caller's own Order. */
   getOrder: (orderId: string): Promise<TicketOrder> =>
     axiosInstance.get<TicketOrder>(`/ticket-orders/${orderId}`).then((res) => res.data),
+
+  /** Tickets the caller holds, bought or received. */
+  myTickets: (): Promise<HeldTicket[]> => axiosInstance.get<HeldTicket[]>('/me/tickets').then((res) => res.data),
+
+  /** The holder's door-code secret. Never cached by the server. */
+  getCredential: (ticketId: string): Promise<TicketCredential> =>
+    axiosInstance.get<TicketCredential>(`/tickets/${ticketId}/credential`).then((res) => res.data),
+
+  /** Sends an extra ticket to a friend, once. The sender's QR stops working. */
+  sendTicket: (ticketId: string, friendUserId: string): Promise<HeldTicket> =>
+    axiosInstance.post<HeldTicket>(`/tickets/${ticketId}/send`, { friendUserId }).then((res) => res.data),
 };

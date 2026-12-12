@@ -68,6 +68,9 @@ export function shouldHideAppTabBar(segments: readonly string[]): boolean {
     segments.includes('[ganap-id]') ||
     segments.includes('registration') ||
     segments.includes('ticket-order') ||
+    segments.includes('my-tickets') ||
+    segments.includes('e-ticket') ||
+    segments.includes('send-ticket') ||
     segments.includes('event-hub') ||
     segments.includes('event-chat') ||
     segments.includes('friend-profile') ||

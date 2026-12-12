@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { PenLine, QrCode, Settings } from 'lucide-react-native';
+import { PenLine, QrCode, Settings, Ticket } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, RefreshControl, ScrollView, View } from 'react-native';
@@ -71,6 +71,7 @@ export default function ProfileScreen(): ReactElement {
   const profileQuery = useAuthQuery();
   const interactionsEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
   const friendsEnabled: boolean = useFeatureFlag('feature_friends', true);
+  const ticketingEnabled: boolean = useFeatureFlag('feature_ticketing');
   const joinedGanaps = useJoinedGanaps(PROFILE_JOINED_PAGE_SIZE);
   const friendsQuery = useFriendsQuery(friendsEnabled);
   const savedGanaps = useSavedGanaps(1);
@@ -241,6 +242,15 @@ export default function ProfileScreen(): ReactElement {
             <IconButton variant="glass" accessibilityLabel="Edit profile" onPress={openEdit}>
               <PenLine size={20} />
             </IconButton>
+            {ticketingEnabled ? (
+              <IconButton
+                variant="glass"
+                accessibilityLabel="My tickets"
+                onPress={(): void => router.push(Routes.myTickets())}
+              >
+                <Ticket size={20} />
+              </IconButton>
+            ) : null}
             {friendsEnabled ? (
               <IconButton variant="glass" accessibilityLabel="Show my code" onPress={(): void => setIsCodeOpen(true)}>
                 <QrCode size={20} />

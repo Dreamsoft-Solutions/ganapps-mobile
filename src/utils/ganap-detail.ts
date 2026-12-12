@@ -46,6 +46,7 @@ export interface GanapScheduleModel {
 export type GanapAction =
   | 'join'
   | 'buy-tickets'
+  | 'show-tickets'
   | 'leave'
   | 'complete-registration'
   | 'enter-hub'
@@ -199,8 +200,16 @@ export function getGanapActionModel(
   const registration = ganap.myRegistration;
   const onSale: boolean = !lifecycleLabel && ganap.status === 'PUBLISHED' && now < new Date(ganap.startDate);
   if (sellsTickets) {
-    // A ticket holder is registered by the payment; they buy more instead of leaving.
-    if (registration?.status === 'REGISTERED' || registration?.status === 'ATTENDED') {
+    // A ticket holder is registered by the payment or a friend's ticket: the ticket comes first, and Buy more
+    // tickets sits on the tickets screen. They do not leave; a ticket is refunded by the organizer.
+    if (registration?.status === 'REGISTERED') {
+      return {
+        statusLabel: lifecycleLabel ?? 'Going',
+        primary: choice('show-tickets', 'Show tickets'),
+        secondary: choice('enter-hub', 'Enter Event Hub'),
+      };
+    }
+    if (registration?.status === 'ATTENDED') {
       const model = eventHubAction(registration.status, feedbackFormPending);
       const secondary = model.secondary?.action === 'leave' ? null : model.secondary;
       return {
