@@ -218,7 +218,11 @@ export default function GanapDetailScreen(): ReactElement {
         isCovered={shareUrl !== null}
         onBack={handleBack}
         onRefresh={async (): Promise<void> => {
-          await Promise.all([refetch(), friendsGoingQuery.refetch(), businessQuery.refetch()]);
+          await Promise.all([
+            refetch(),
+            friendsGoingQuery.refetch(),
+            ganap.businessId === null ? undefined : businessQuery.refetch(),
+          ]);
         }}
         onShare={handleShare}
         onToggleLike={(): Promise<void> => toggleLike({ ganapId: ganap.id, isLiked: ganap.isLiked ?? false })}

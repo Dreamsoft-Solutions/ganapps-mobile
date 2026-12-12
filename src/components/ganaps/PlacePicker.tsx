@@ -1,8 +1,11 @@
 import Mapbox, { Camera, MapView, type MapState } from '@rnmapbox/maps';
-import { LocateFixed, MapPin } from 'lucide-react-native';
+import { ArrowLeft, LocateFixed, MapPin } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '@/components/common/Button';
+import { Glass } from '@/components/common/Glass';
 import { IconButton } from '@/components/common/IconButton';
 import { Text } from '@/components/common/Text';
 import { Colors } from '@/constants/theme';
@@ -28,22 +31,38 @@ function round5(value: number): number {
   return Math.round(value * 1e5) / 1e5;
 }
 
+/** The pin drawn over the middle of a map; the map moves under it. */
+function CenterPin(): ReactElement {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} className="items-center justify-center">
+      <View className="h-10 w-10 items-center justify-center rounded-full border-2 border-glass-ice bg-primary shadow">
+        <MapPin size={20} className="text-primary-foreground" />
+      </View>
+    </View>
+  );
+}
+
 /**
- * A map with a fixed pin in the middle: the person drags the map until the pin sits on the place. A button
- * jumps to their current location after asking for it.
+ * A still map of the picked place in the form. Tapping it opens a full-screen map with a fixed pin in the middle:
+ * the person drags the map until the pin sits on the place, or jumps to where they are, then taps Done. The
+ * full-screen map has no scrolling page around it, so every drag moves the map.
  *
  * @param props - The current place and a change handler.
- * @returns The map, or a short note when maps are unavailable.
+ * @returns The preview and, while open, the full-screen picker; a short note when maps are unavailable.
  * @example
  * <PlacePicker value={{ locationLat: 10.72, locationLong: 122.56 }} onChange={setPlace} />
  */
 export function PlacePicker({ value, onChange }: PlacePickerProps): ReactElement {
   const theme = useResolvedTheme();
+  const insets = useSafeAreaInsets();
   const camera = useRef<Camera>(null);
   const [ready, setReady] = useState<boolean>(false);
   const [failed, setFailed] = useState<boolean>(false);
+  const [open, setOpen] = useState<boolean>(false);
+  const [draft, setDraft] = useState<PickedPlace>(value);
   const [locating, setLocating] = useState<boolean>(false);
-  const [initial] = useState<[number, number]>([value.locationLong, value.locationLat]);
+  const styleURL: string = theme === 'dark' ? Mapbox.StyleURL.Dark : Mapbox.StyleURL.Street;
+  const center: [number, number] = [value.locationLong, value.locationLat];
 
   useEffect((): void => {
     if (!MAPBOX_TOKEN) return;
@@ -83,44 +102,97 @@ export function PlacePicker({ value, onChange }: PlacePickerProps): ReactElement
 
   return (
     <View className="mb-4">
-      <View className="h-56 overflow-hidden rounded-xl bg-muted">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Set the pin on the map"
+        accessibilityHint="Opens a full-screen map to place the pin"
+        onPress={(): void => {
+          setDraft(value);
+          setOpen(true);
+        }}
+        className="h-40 overflow-hidden rounded-xl bg-muted active:opacity-80"
+      >
         {ready ? (
-          <MapView
-            style={{ flex: 1 }}
-            styleURL={theme === 'dark' ? Mapbox.StyleURL.Dark : Mapbox.StyleURL.Street}
-            pitchEnabled={false}
-            rotateEnabled={false}
-            compassEnabled={false}
-            scaleBarEnabled={false}
-            onMapLoadingError={(): void => setFailed(true)}
-            onMapIdle={(state: MapState): void => {
-              const [longitude, latitude] = state.properties.center;
-              onChange({ locationLat: round5(latitude), locationLong: round5(longitude) });
-            }}
-          >
-            <Camera ref={camera} centerCoordinate={initial} zoomLevel={15} animationMode="none" />
-          </MapView>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <MapView
+              key={`${value.locationLat},${value.locationLong}`}
+              style={{ flex: 1 }}
+              styleURL={styleURL}
+              scrollEnabled={false}
+              zoomEnabled={false}
+              pitchEnabled={false}
+              rotateEnabled={false}
+              compassEnabled={false}
+              scaleBarEnabled={false}
+              onMapLoadingError={(): void => setFailed(true)}
+            >
+              <Camera centerCoordinate={center} zoomLevel={15} animationMode="none" />
+            </MapView>
+          </View>
         ) : null}
-        <View pointerEvents="none" style={StyleSheet.absoluteFill} className="items-center justify-center">
-          <View className="mb-10 h-10 w-10 items-center justify-center rounded-full border-2 border-glass-ice bg-primary shadow">
-            <MapPin size={20} className="text-primary-foreground" />
+        <CenterPin />
+      </Pressable>
+      <Text className="ml-md mt-1 text-label-sm text-muted-foreground">Tap the map to move the pin.</Text>
+
+      <Modal visible={open} animationType="slide" statusBarTranslucent onRequestClose={(): void => setOpen(false)}>
+        <View className="flex-1 bg-background">
+          {ready ? (
+            <MapView
+              style={{ flex: 1 }}
+              styleURL={styleURL}
+              pitchEnabled={false}
+              rotateEnabled={false}
+              compassEnabled={false}
+              scaleBarEnabled={false}
+              logoPosition={{ top: insets.top + 72, left: 16 }}
+              attributionPosition={{ top: insets.top + 72, right: 16 }}
+              onMapIdle={(state: MapState): void => {
+                const [longitude, latitude] = state.properties.center;
+                setDraft({ locationLat: round5(latitude), locationLong: round5(longitude) });
+              }}
+            >
+              <Camera ref={camera} centerCoordinate={center} zoomLevel={16} animationMode="none" />
+            </MapView>
+          ) : null}
+          <CenterPin />
+          <View
+            style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16 }}
+            className="flex-row items-center gap-sm"
+          >
+            <IconButton variant="glass" accessibilityLabel="Close the map" onPress={(): void => setOpen(false)}>
+              <ArrowLeft size={20} color={Colors[theme].foreground} />
+            </IconButton>
+            <Glass variant="strong" className="min-h-touch flex-1 justify-center px-md">
+              <Text className="font-allo-semibold text-body-md" numberOfLines={1}>
+                Move the map to the place
+              </Text>
+            </Glass>
+          </View>
+          <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 16 }}>
+            <View className="mb-sm items-end">
+              <IconButton
+                variant="glass"
+                accessibilityLabel="Use my location"
+                disabled={locating}
+                onPress={(): void => {
+                  void locate();
+                }}
+              >
+                <LocateFixed size={18} color={Colors[theme].foreground} />
+              </IconButton>
+            </View>
+            <Button
+              size="lg"
+              onPress={(): void => {
+                onChange(draft);
+                setOpen(false);
+              }}
+            >
+              Done
+            </Button>
           </View>
         </View>
-        <View style={{ position: 'absolute', right: 12, bottom: 12 }}>
-          <IconButton
-            size="sm"
-            variant="glass"
-            accessibilityLabel="Use my location"
-            disabled={locating}
-            onPress={(): void => {
-              void locate();
-            }}
-          >
-            <LocateFixed size={16} color={Colors[theme].foreground} />
-          </IconButton>
-        </View>
-      </View>
-      <Text className="ml-md mt-1 text-label-sm text-muted-foreground">Move the map so the pin sits on the place.</Text>
+      </Modal>
     </View>
   );
 }

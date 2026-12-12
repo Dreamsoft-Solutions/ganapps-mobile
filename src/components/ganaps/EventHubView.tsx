@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Clock,
   Globe,
+  UserRound,
   Info,
   MapPin,
   MessageCircle,
@@ -368,10 +369,20 @@ export function EventHubView({
           </Text>
           <View className="mt-sm flex-row flex-wrap items-center gap-xs">
             {lifecycleLabel && <StatusBadge label={lifecycleLabel} />}
-            <View testID="public-badge" className="flex-row items-center gap-1 rounded-full bg-info px-sm py-1">
-              <Globe size={14} color={Colors[theme]['info-foreground']} />
-              <Text className="font-allo-semibold text-label-md text-info-foreground">Public</Text>
-            </View>
+            {businessId === null ? (
+              <View
+                testID="personal-badge"
+                className="flex-row items-center gap-1 rounded-full border border-input px-sm py-1"
+              >
+                <UserRound size={14} color={Colors[theme]['muted-foreground']} />
+                <Text className="text-label-md text-muted-foreground">Personal event · not verified by Ganapps</Text>
+              </View>
+            ) : (
+              <View testID="public-badge" className="flex-row items-center gap-1 rounded-full bg-info px-sm py-1">
+                <Globe size={14} color={Colors[theme]['info-foreground']} />
+                <Text className="font-allo-semibold text-label-md text-info-foreground">Public</Text>
+              </View>
+            )}
             {ganap.tags.map(
               (tag: string): ReactElement => (
                 <TagChip key={tag} tag={tag} />

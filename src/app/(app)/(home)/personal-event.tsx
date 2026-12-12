@@ -5,7 +5,6 @@ import type { ReactElement } from 'react';
 import { useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
 import { Input } from '@/components/common/Input';
@@ -19,6 +18,7 @@ import { Routes } from '@/constants/routes';
 import { Spacing } from '@/constants/theme';
 import { useCreatePersonalGanapMutation, useUpdatePersonalGanapMutation } from '@/hooks/mutations/useGanapMutation';
 import { useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
+import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { showToast } from '@/store/toast.store';
 import type { GanapDetail, PersonalGanapInput } from '@/types/ganap.types';
@@ -66,7 +66,7 @@ interface PersonalEventFormProps {
  */
 function PersonalEventForm({ ganap }: PersonalEventFormProps): ReactElement {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const { contentClearance } = useTabBarInsets();
   const create = useCreatePersonalGanapMutation();
   const update = useUpdatePersonalGanapMutation();
   const editing: boolean = ganap !== undefined;
@@ -145,7 +145,7 @@ function PersonalEventForm({ ganap }: PersonalEventFormProps): ReactElement {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: Spacing.md, paddingBottom: insets.bottom + Spacing.xl }}
+          contentContainerStyle={{ padding: Spacing.md, paddingBottom: contentClearance + Spacing.md }}
         >
           <FormProvider {...methods}>
             {editing ? null : (
