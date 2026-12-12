@@ -777,6 +777,7 @@ describe('mobile to server contract', () => {
         request.headers(authHeaders).jsonBody({
           ganapId: 'walk-ganap-1',
           type: 'OPENED',
+          // oxlint-disable-next-line eslint/no-template-curly-in-string -- Pact substitutes the provider's signed walk token.
           walkToken: fromProviderState('${walkToken}', 'walk-token'),
         });
       })

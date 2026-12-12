@@ -6,7 +6,7 @@ import BottomSheet, {
 import { X, ZoomIn } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import type { SharedValue } from 'react-native-reanimated';
 import { Empty } from '@/components/common/Empty';
@@ -180,7 +180,8 @@ interface FeedSheetBodyProps {
   weekly: GanapListItem[];
 }
 
-const WEEKLY_CARD_WIDTH = 280;
+/** Share of the screen a weekly card takes, so the next one peeks in at the edge. */
+const WEEKLY_CARD_SHARE = 0.85;
 /** One stable empty list, so the list memo does not recompute on every render. */
 const NO_WEEKLY: GanapListItem[] = [];
 
@@ -197,6 +198,7 @@ function DiscoverWeekly({
   ganaps: GanapListItem[];
   onSelectGanap: (ganap: GanapListItem) => void;
 }): ReactElement {
+  const cardWidth: number = Math.round(useWindowDimensions().width * WEEKLY_CARD_SHARE);
   return (
     <View testID="discover-weekly" className="pb-md">
       <Text accessibilityRole="header" className="font-allo-bold text-body-xl text-foreground">
@@ -205,10 +207,16 @@ function DiscoverWeekly({
       <Text className="pb-sm text-label-md text-muted-foreground">
         The best picks happening in the next seven days.
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.md }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={cardWidth + Spacing.md}
+        contentContainerStyle={{ gap: Spacing.md }}
+      >
         {ganaps.map(
           (ganap: GanapListItem): ReactElement => (
-            <View key={ganap.id} style={{ width: WEEKLY_CARD_WIDTH }}>
+            <View key={ganap.id} style={{ width: cardWidth }}>
               <GanapFeedCard ganap={ganap} onPress={(): void => onSelectGanap(ganap)} />
             </View>
           ),
