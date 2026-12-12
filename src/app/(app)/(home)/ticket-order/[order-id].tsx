@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
+import { Empty } from '@/components/common/Empty';
 import { ErrorView } from '@/components/common/Error';
 import { ListGroup, ListRow } from '@/components/common/ListGroup';
 import { Loading } from '@/components/common/Loading';
@@ -19,6 +20,7 @@ import { Colors, Spacing } from '@/constants/theme';
 import { ganapQueryKeys, useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
 import { ticketingQueryKeys, useTicketOrderQuery } from '@/hooks/queries/useTicketingQuery';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { showToast } from '@/store/toast.store';
 import type { TicketOrder } from '@/types/ticketing.types';
@@ -70,6 +72,7 @@ export default function TicketOrderRoute(): ReactElement {
   const [now, setNow] = useState<number>((): number => Date.now());
   const [saving, setSaving] = useState<boolean>(false);
   const status = order?.status;
+  const ticketingOn: boolean = useFeatureFlag('feature_ticketing');
 
   useEffect((): (() => void) | undefined => {
     if (status !== 'AWAITING_PAYMENT') return undefined;
@@ -95,6 +98,15 @@ export default function TicketOrderRoute(): ReactElement {
       scrolled={scrolled}
     />
   );
+
+  if (!ticketingOn) {
+    return (
+      <View className="flex-1 bg-background">
+        <ScreenHeader title="Checkout" onBack={router.back} backHint="Returns to event details" />
+        <Empty message="Buying tickets is not available in the app yet." />
+      </View>
+    );
+  }
 
   if (!order) {
     return (

@@ -19,6 +19,7 @@ import { Routes } from '@/constants/routes';
 import { Colors, Spacing } from '@/constants/theme';
 import { useFormBlocksQuery, useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
 import { useTicketTypesQuery } from '@/hooks/queries/useTicketingQuery';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { SubmitFormAnswersInput } from '@/types/ganap.types';
@@ -53,6 +54,7 @@ export default function GanapTicketsRoute(): ReactElement {
   const [typeId, setTypeId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
   const [step, setStep] = useState<'menu' | 'form'>('menu');
+  const ticketingOn: boolean = useFeatureFlag('feature_ticketing');
   const order = useMutation<TicketOrder, Error, CreateTicketOrderInput>({
     mutationFn: (input: CreateTicketOrderInput): Promise<TicketOrder> => ticketingAPI.createOrder(ganapId, input),
     onSuccess: (created: TicketOrder): void => router.replace(Routes.ticketOrder(created.id)),
@@ -72,6 +74,15 @@ export default function GanapTicketsRoute(): ReactElement {
     if (!selected) return;
     order.mutate({ ticketTypeId: selected.id, quantity: count, answers });
   };
+
+  if (!ticketingOn) {
+    return (
+      <View className="flex-1 bg-background">
+        <ScreenHeader title="Tickets" onBack={router.back} backHint="Returns to event details" />
+        <Empty message="Buying tickets is not available in the app yet." />
+      </View>
+    );
+  }
 
   if (step === 'form' && selected && detailQuery.data) {
     return (
