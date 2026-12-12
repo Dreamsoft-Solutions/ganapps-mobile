@@ -10,6 +10,12 @@ export interface FriendCode {
   issuedAt: string;
 }
 
+/** A 24-hour friend code from `POST /friends/invites`, formatted `XXXX-XXXX`. */
+export interface FriendInvite {
+  code: string;
+  expiresAt: string;
+}
+
 /** Safe User fields returned by lookup, friend, request, and profile endpoints. */
 export interface FriendUserSummary {
   userId: string;
