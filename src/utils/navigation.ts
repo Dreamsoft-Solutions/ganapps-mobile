@@ -61,7 +61,8 @@ export function getShareLinkReturnRoute(params: ShareLinkReturnParams): Href {
  * @param segments - Active Expo Router path segments
  * @returns `true` on any Ganap screen (detail, registration, Event Hub, feedback, attendance scan),
  * which carries its own bottom action bar, in a focused Event Chat or direct chat thread, or on a
- * focused Friends profile/settings screen, or on Edit profile, which pins Save to the bottom
+ * focused Friends profile/settings screen, on Edit profile, which pins Save to the bottom, or on the 3D venue
+ * walk's test bench, whose joystick sits where the bar would
  */
 export function shouldHideAppTabBar(segments: readonly string[]): boolean {
   return (
@@ -71,6 +72,7 @@ export function shouldHideAppTabBar(segments: readonly string[]): boolean {
     segments.includes('my-tickets') ||
     segments.includes('e-ticket') ||
     segments.includes('send-ticket') ||
+    segments.includes('venue-3d') ||
     segments.includes('event-hub') ||
     segments.includes('event-chat') ||
     segments.includes('friend-profile') ||
