@@ -1,42 +1,25 @@
 /**
- * The web viewer: the same scene file and the same `buildVenueScene`, drawn in a browser page.
+ * The web viewer: the same floor and the same walk session as the native canvas, drawn in a browser page.
  *
  * The app shows this page in a WebView on a phone with no WebGPU adapter. `scripts/build-venue-web-viewer.mjs`
  * bundles it into `assets/venue-3d/viewer.html`; Metro never imports this file.
  */
 import * as THREE from 'three/webgpu';
-import {
-  applyCameraPose,
-  type BuiltVenueScene,
-  buildVenueScene,
-  type CameraPose,
-  pickTable,
-} from './build-venue-scene';
 import { createFrameStats, type FrameStats, type WalkBackend, type WalkReport } from './frame-stats';
-import sceneJson from './venue-scene.json';
-import { parseVenueScene } from './venue-scene.types';
-import {
-  type AutoWalk,
-  createAutoWalk,
-  createWalkPose,
-  createWalkWorld,
-  lookBy,
-  stepAutoWalk,
-  stepWalk,
-  type WalkInput,
-  type WalkWorld,
-} from './venue-walk';
+import type { WalkInput } from './venue-walk';
+import { createWalkSession, type WalkAnchor, type WalkFloor, type WalkSession } from './walk-session';
 import type { WebViewerMessage, WebViewerOptions } from './web-viewer-messages';
 
 declare global {
   interface Window {
     __VENUE_WALK__?: Partial<WebViewerOptions>;
+    /** Swaps the floor, or refreshes how its spots are selling. The app calls it through `injectJavaScript`. */
+    __venueSetFloor?: (walk: WalkFloor) => void;
     ReactNativeWebView?: { postMessage: (message: string) => void };
   }
 }
 
 const REPORT_EVERY_MS = 500;
-const MAX_STEP_SECONDS = 0.1;
 /** A press that moves less than this many pixels is a tap. */
 const TAP_SLOP = 8;
 const STICK_SIZE = 128;
@@ -86,14 +69,20 @@ function makeStick(onChange: (input: WalkInput) => void): HTMLElement {
 }
 
 async function main(): Promise<void> {
-  const options: WebViewerOptions = { autoWalk: false, forceWebGL: true, maxPixelRatio: 3, ...window.__VENUE_WALK__ };
+  const given: Partial<WebViewerOptions> = window.__VENUE_WALK__ ?? {};
+  if (!given.walk) throw new Error('The web viewer was opened without a floor');
+  const options: WebViewerOptions = {
+    autoWalk: false,
+    report: false,
+    forceWebGL: true,
+    maxPixelRatio: 3,
+    ...given,
+    walk: given.walk,
+  };
   const canvas: HTMLCanvasElement = document.createElement('canvas');
   document.body.append(canvas);
 
-  const built: BuiltVenueScene = buildVenueScene(parseVenueScene(sceneJson));
-  const world: WalkWorld = createWalkWorld(built.floor);
-  const pose: CameraPose = createWalkPose(built.floor);
-  const auto: AutoWalk = createAutoWalk(world, built.floor);
+  const session: WalkSession = createWalkSession(options.walk);
   const stats: FrameStats = createFrameStats();
   const input: WalkInput = { strafe: 0, forward: 0 };
   document.body.append(
@@ -103,13 +92,11 @@ async function main(): Promise<void> {
     }),
   );
 
-  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 120);
   const renderer = new THREE.WebGPURenderer({ antialias: true, canvas, forceWebGL: options.forceWebGL });
   const resize = (): void => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, options.maxPixelRatio));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
+    session.resize(window.innerWidth, window.innerHeight);
   };
   resize();
   window.addEventListener('resize', resize);
@@ -132,32 +119,44 @@ async function main(): Promise<void> {
   canvas.addEventListener('pointermove', (event: PointerEvent): void => {
     if (!canvas.hasPointerCapture(event.pointerId)) return;
     if (Math.hypot(event.clientX - pressX, event.clientY - pressY) > TAP_SLOP) dragged = true;
-    if (dragged) lookBy(pose, event.movementX, event.movementY);
+    if (dragged) session.look(event.movementX, event.movementY);
   });
   canvas.addEventListener('pointerup', (event: PointerEvent): void => {
     if (dragged) return;
-    const index: number | null = pickTable(
-      built,
-      camera,
+    const elementId: string | null = session.tap(
       (event.clientX / window.innerWidth) * 2 - 1,
       1 - (event.clientY / window.innerHeight) * 2,
     );
-    built.setSelectedTable(index);
-    post({ type: 'select', label: index === null ? null : (built.tables[index]?.label ?? null) });
+    post({ type: 'select', elementId });
   });
+
+  window.__venueSetFloor = (walk: WalkFloor): void => {
+    const before: string | null = session.picked();
+    session.setFloor(walk);
+    if (session.picked() !== before) post({ type: 'select', elementId: session.picked() });
+  };
 
   let last = 0;
   let reportedAt = 0;
+  let carded = false;
+  let ready = false;
   await renderer.setAnimationLoop((time: number): void => {
     if (last > 0) stats.push(time - last);
-    const seconds: number = last > 0 ? Math.min((time - last) / 1000, MAX_STEP_SECONDS) : 0;
+    session.step(last > 0 ? time - last : 0, input, options.autoWalk);
     last = time;
-    if (options.autoWalk) stepAutoWalk(world, pose, auto, seconds);
-    else stepWalk(world, pose, input, seconds);
-    applyCameraPose(camera, pose);
-    renderer.render(built.scene, camera);
+    renderer.render(session.scene, session.camera);
+    if (!ready) {
+      ready = true;
+      post({ type: 'ready' });
+    }
 
-    if (time - reportedAt < REPORT_EVERY_MS) return;
+    /** The card is the app's own view over this page, so it needs the spot's place every frame. */
+    const spot: WalkAnchor | null = session.anchor(window.innerWidth, window.innerHeight);
+    if (spot) post({ type: 'anchor', ...spot });
+    else if (carded) post({ type: 'anchor', x: 0, y: 0, shown: false });
+    carded = spot !== null;
+
+    if (!options.report || time - reportedAt < REPORT_EVERY_MS) return;
     reportedAt = time;
     const size: THREE.Vector2 = renderer.getDrawingBufferSize(new THREE.Vector2());
     const report: WalkReport = {
@@ -175,7 +174,7 @@ async function main(): Promise<void> {
 
 const style: HTMLStyleElement = document.createElement('style');
 style.textContent = `
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe9e4; touch-action: none; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe6dc; touch-action: none; user-select: none; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   .stick { position: fixed; left: 24px; bottom: 32px; width: ${STICK_SIZE}px; height: ${STICK_SIZE}px;
     border-radius: 50%; border: 1px solid #d5ded9; background: rgba(255, 255, 255, 0.7);

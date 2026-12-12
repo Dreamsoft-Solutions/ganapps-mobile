@@ -7,12 +7,11 @@ import { Chip } from '@/components/common/Chip';
 import { Empty } from '@/components/common/Empty';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import type { WalkReport } from '@/components/venue-3d/frame-stats';
-import { VenueWalkCanvas, type VenueWalkKnobs, type VenueWalkStatus } from '@/components/venue-3d/VenueWalkCanvas';
+import { VenueWalk } from '@/components/venue-3d/VenueWalk';
+import type { VenueWalkKnobs, VenueWalkStatus } from '@/components/venue-3d/VenueWalkCanvas';
 import { VenueWalkHud } from '@/components/venue-3d/VenueWalkHud';
-import { VenueWalkWebView } from '@/components/venue-3d/VenueWalkWebView';
-import sceneJson from '@/components/venue-3d/venue-scene.json';
-import { parseVenueScene, type TableElement, type VenueSceneFile } from '@/components/venue-3d/venue-scene.types';
-import type { WebViewerOptions } from '@/components/venue-3d/web-viewer-messages';
+import { createTestVenue, type TestVenue } from '@/components/venue-3d/venue-test-layout';
+import { type WalkSpot, walkSpotsOf } from '@/components/venue-3d/walk-spots';
 import { Spacing } from '@/constants/theme';
 import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 
@@ -29,11 +28,11 @@ function statusLine(status: VenueWalkStatus, web: boolean): string {
 }
 
 /**
- * The 3D venue walk spike (ganapps-home#328), behind `feature_venue_layouts_3d`.
+ * The 3D venue walk's test bench (ganapps-home#328), behind `feature_venue_layouts_3d`.
  *
- * Draws one test scene file (a floor outline, a stage, 50 tables and 400 chairs) with three.js on WebGPU, and
- * falls back to the web viewer in a WebView on a phone with no WebGPU adapter. The read-out shows the adapter,
- * the renderer and the frame rate against the 30 fps bar; the switches change what is measured.
+ * Walks one stress layout (a hall with a stage, a lounge, 50 tables and 400 chairs) with the same {@link VenueWalk}
+ * a buyer gets from a Ganap's ticket screen. The read-out shows the adapter, the renderer and the frame rate
+ * against the 30 fps bar; the switches change what is measured.
  *
  * Opens from Settings, or by deep link for scripted runs: `ganappsmobile://venue-3d?auto=1` walks a fixed lap,
  * `web=1` forces the web viewer, `surface=1` draws on a SurfaceView, `lowres=1` caps the pixel ratio at 1 and
@@ -46,7 +45,8 @@ export default function VenueWalkRoute(): ReactElement {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const flagOn: boolean = useFeatureFlag('feature_venue_layouts_3d');
-  const file: VenueSceneFile = useMemo((): VenueSceneFile => parseVenueScene(sceneJson), []);
+  const venue: TestVenue = useMemo((): TestVenue => createTestVenue(), []);
+  const spots: WalkSpot[] = useMemo((): WalkSpot[] => walkSpotsOf(venue.layout, venue.types), [venue]);
 
   const [autoWalk, setAutoWalk] = useState<boolean>(params.auto === '1');
   const [forceWeb, setForceWeb] = useState<boolean>(params.web === '1');
@@ -63,21 +63,15 @@ export default function VenueWalkRoute(): ReactElement {
     (): VenueWalkKnobs => ({ backingView: surface ? 'SurfaceView' : 'TextureView', antialias, maxPixelRatio }),
     [surface, antialias, maxPixelRatio],
   );
-  const webOptions: WebViewerOptions = useMemo(
-    (): WebViewerOptions => ({ autoWalk, forceWebGL: true, maxPixelRatio }),
-    [autoWalk, maxPixelRatio],
-  );
-  const web: boolean = forceWeb || status.kind === 'no-adapter';
+  const web: boolean = forceWeb || status.kind === 'no-adapter' || status.kind === 'failed';
 
-  const handleSelect = useCallback((table: TableElement | null): void => setSelected(table?.label ?? null), []);
-  const handleWebReport = useCallback((next: WalkReport): void => {
+  const handleRent = useCallback((spot: WalkSpot): void => setSelected(spot.title), []);
+  const handleReport = useCallback((next: WalkReport): void => {
     setReport(next);
+    /** The native canvas logs its own numbers; the web viewer's only reach the device log from here. */
+    if (next.backend === 'webgpu-native') return;
     webReports.current += 1;
     if (webReports.current % WEB_LOG_EVERY === 0) console.log(`[venue3d] ${JSON.stringify(next)}`);
-  }, []);
-  const handleWebFailed = useCallback((message: string): void => {
-    console.log(`[venue3d] web viewer failed ${message}`);
-    setStatus({ kind: 'failed', message });
   }, []);
   /** Switches change what draws, so the old numbers no longer describe the screen. */
   const toggle = (set: (update: (value: boolean) => boolean) => void): (() => void) => {
@@ -102,24 +96,19 @@ export default function VenueWalkRoute(): ReactElement {
     <View className="flex-1 bg-background">
       {header}
       <View className="flex-1 overflow-hidden">
-        {web ? (
-          <VenueWalkWebView
-            options={webOptions}
-            onReport={handleWebReport}
-            onSelect={setSelected}
-            onFailed={handleWebFailed}
-          />
-        ) : (
-          <VenueWalkCanvas
-            file={file}
-            knobs={knobs}
-            autoWalk={autoWalk}
-            onStatus={setStatus}
-            onReport={setReport}
-            onSelect={handleSelect}
-          />
-        )}
-        <VenueWalkHud report={report} status={statusLine(status, web)} selected={selected} />
+        <VenueWalk
+          layout={venue.layout}
+          spots={spots}
+          onRent={handleRent}
+          knobs={knobs}
+          autoWalk={autoWalk}
+          forceWeb={forceWeb}
+          onReport={handleReport}
+          onStatus={setStatus}
+        />
+        <View pointerEvents="none" className="absolute left-0 top-10">
+          <VenueWalkHud report={report} status={statusLine(status, web)} selected={selected} />
+        </View>
       </View>
       <ScrollView
         horizontal

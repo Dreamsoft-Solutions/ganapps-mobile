@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
-import { Minus, Plus, Scan } from 'lucide-react-native';
+import { Minus, Plus, Rotate3d, Scan } from 'lucide-react-native';
 import { type LayoutChangeEvent, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, G, Image as SvgImage, Rect, Text as SvgText } from 'react-native-svg';
+import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
 import { IconButton } from '@/components/common/IconButton';
 import { ListGroup, ListRow } from '@/components/common/ListGroup';
@@ -53,16 +54,25 @@ export interface VenueLayoutPickerProps {
   types: BuyerTicketType[];
   selectedTypeId: string | undefined;
   onSelect: (spot: VenueSpot) => void;
+  /** Opens the venue as a 3D walk. Leave it out and the picker offers no 3D view. */
+  onViewIn3d?: () => void;
 }
 
 /**
  * A Ganap's 2D layout to pick a Table or Area from: one floor at a time, zoomed with a pinch or the +/−
  * buttons, and dragged to pan once zoomed. The same spots follow as a list, which is what screen readers get.
  *
- * @param props - The layout, the buyer's ticket menu, the picked Ticket Type and a pick handler.
+ * @param props - The layout, the buyer's ticket menu, the picked Ticket Type, a pick handler and, to offer the 3D
+ * walk under the map, a handler that opens it.
  * @returns The floor picker, the map, its legend and the spot list.
  */
-export function VenueLayoutPicker({ layout, types, selectedTypeId, onSelect }: VenueLayoutPickerProps): ReactElement {
+export function VenueLayoutPicker({
+  layout,
+  types,
+  selectedTypeId,
+  onSelect,
+  onViewIn3d,
+}: VenueLayoutPickerProps): ReactElement {
   const floors: VenueFloor[] = [...layout.floors].sort(
     (a: VenueFloor, b: VenueFloor): number => a.position - b.position,
   );
@@ -114,6 +124,16 @@ export function VenueLayoutPicker({ layout, types, selectedTypeId, onSelect }: V
               selectedTypeId={selectedTypeId}
               onPick={pick}
             />
+          ) : null}
+          {onViewIn3d ? (
+            <Button
+              variant="outline"
+              leftIcon={<Rotate3d />}
+              onPress={onViewIn3d}
+              accessibilityHint="Opens the venue as a 3D walk"
+            >
+              View in 3D
+            </Button>
           ) : null}
         </View>
       </ListGroup>

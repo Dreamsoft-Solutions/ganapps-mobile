@@ -14,15 +14,15 @@ interface VenueWalkHudProps {
   report: WalkReport | null;
   /** What to say while there are no numbers, such as the adapter check or a failure. */
   status: string;
-  /** The picked Table's label. */
+  /** The spot whose Rent button was pressed last. */
   selected: string | null;
 }
 
 /**
  * The spike's read-out over the 3D view: which renderer and GPU drew the scene, the frame rate against the
- * 30 fps bar, frame times, draw calls and the picked Table.
+ * 30 fps bar, frame times, draw calls and the spot whose Rent button was pressed last.
  *
- * @param props - The latest report, the status line and the picked Table.
+ * @param props - The latest report, the status line and the rented spot.
  * @returns The read-out panel. It ignores touch.
  */
 export function VenueWalkHud({ report, status, selected }: VenueWalkHudProps): ReactElement {
@@ -53,7 +53,7 @@ export function VenueWalkHud({ report, status, selected }: VenueWalkHudProps): R
       ) : (
         <Text className="text-body-md">{status}</Text>
       )}
-      <Text className="text-body-md">{selected ? `Picked ${selected}` : 'Tap a table to pick it'}</Text>
+      {selected ? <Text className="text-body-md">Rent pressed on {selected}</Text> : null}
     </View>
   );
 }

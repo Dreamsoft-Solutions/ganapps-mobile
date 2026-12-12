@@ -4,34 +4,16 @@ import { PixelRatio, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Canvas, type CanvasRef, type RNCanvasContext } from 'react-native-webgpu';
 import * as THREE from 'three/webgpu';
-import {
-  applyCameraPose,
-  type BuiltVenueScene,
-  buildVenueScene,
-  type CameraPose,
-  pickTable,
-} from './build-venue-scene';
 import { createFrameStats, type FrameStats, type WalkReport } from './frame-stats';
-import type { TableElement, VenueSceneFile } from './venue-scene.types';
-import {
-  type AutoWalk,
-  createAutoWalk,
-  createWalkPose,
-  createWalkWorld,
-  lookBy,
-  stepAutoWalk,
-  stepWalk,
-  type WalkInput,
-  type WalkWorld,
-} from './venue-walk';
+import type { WalkInput } from './venue-walk';
+import { createWalkSession, type WalkAnchor, type WalkFloor, type WalkSession } from './walk-session';
+import type { WalkCardAnchor } from './WalkSpotCard';
 import { WalkJoystick } from './WalkJoystick';
 
 /** How often the frame numbers go to the HUD, in milliseconds. */
 const REPORT_EVERY_MS = 500;
 /** How often they also go to the device log, for runs read over `adb logcat`. */
 const LOG_EVERY_MS = 5000;
-/** A frame longer than this is clamped, so a stall never throws the walker through a wall. */
-const MAX_STEP_SECONDS = 0.1;
 
 /** What the WebGPU view tells its screen. */
 export type VenueWalkStatus =
@@ -52,14 +34,18 @@ export interface VenueWalkKnobs {
 }
 
 interface VenueWalkCanvasProps {
-  file: VenueSceneFile;
+  /** The floor to walk and how its spots are selling. Keep its identity stable: a new object rebuilds the floor. */
+  walk: WalkFloor;
   knobs: VenueWalkKnobs;
   /** Walks the scripted lap instead of reading the joystick. */
   autoWalk: boolean;
+  /** Where the picked spot's card points, written every frame. */
+  anchor: WalkCardAnchor;
   onStatus: (status: VenueWalkStatus) => void;
-  onReport: (report: WalkReport) => void;
-  /** A tap picked a Table, or missed them all (`null`). */
-  onSelect: (table: TableElement | null) => void;
+  /** Frame numbers twice a second. Leave it out and none are measured or logged. */
+  onReport?: (report: WalkReport) => void;
+  /** A tap picked a rentable spot (its element id), or missed them all (`null`). */
+  onSelect: (elementId: string | null) => void;
 }
 
 /** A three.js object that keeps `dispose`/`release` listeners. */
@@ -121,19 +107,21 @@ function LookSurface({ onLook, onTap, children }: LookSurfaceProps): ReactElemen
 }
 
 /**
- * The venue drawn by three.js on WebGPU, with the walk controls over it: a joystick to walk, a drag to look and
- * a tap to pick a Table.
+ * A Ganap's venue drawn by three.js on WebGPU, with the walk controls over it: a joystick to walk, a drag to look
+ * and a tap to pick a rentable Table or Area.
  *
  * It asks for its own adapter and device, apart from the one Skia shares with Ganapps Glass, and frees both on
  * unmount. A phone with no adapter reports `no-adapter` and draws nothing.
  *
- * @param props - The scene file, the rendering knobs, the auto-walk switch and the status, report and pick handlers.
+ * @param props - The floor, the rendering knobs, the auto-walk switch, the card anchor and the status, report and
+ * pick handlers.
  * @returns The canvas with its controls.
  */
 export function VenueWalkCanvas({
-  file,
+  walk,
   knobs,
   autoWalk,
+  anchor,
   onStatus,
   onReport,
   onSelect,
@@ -141,7 +129,8 @@ export function VenueWalkCanvas({
   const canvasRef = useRef<CanvasRef>(null);
   const inputRef = useRef<WalkInput>({ strafe: 0, forward: 0 });
   const autoWalkRef = useRef<boolean>(autoWalk);
-  const poseRef = useRef<CameraPose | null>(null);
+  const walkRef = useRef<WalkFloor>(walk);
+  const sessionRef = useRef<WalkSession | null>(null);
   const pickRef = useRef<((x: number, y: number) => void) | null>(null);
   const handlersRef = useRef({ onStatus, onReport, onSelect });
 
@@ -149,6 +138,11 @@ export function VenueWalkCanvas({
     autoWalkRef.current = autoWalk;
     handlersRef.current = { onStatus, onReport, onSelect };
   });
+
+  useEffect((): void => {
+    walkRef.current = walk;
+    sessionRef.current?.setFloor(walk);
+  }, [walk]);
 
   const { antialias, backingView, maxPixelRatio } = knobs;
   useEffect((): (() => void) => {
@@ -163,36 +157,41 @@ export function VenueWalkCanvas({
       canvas.width = Math.round(viewWidth * pixelRatio);
       canvas.height = Math.round(viewHeight * pixelRatio);
 
-      const built: BuiltVenueScene = buildVenueScene(file);
-      const world: WalkWorld = createWalkWorld(built.floor);
-      const pose: CameraPose = createWalkPose(built.floor);
-      const auto: AutoWalk = createAutoWalk(world, built.floor);
+      const session: WalkSession = createWalkSession(walkRef.current);
+      session.resize(viewWidth, viewHeight);
       const stats: FrameStats = createFrameStats();
-      const camera = new THREE.PerspectiveCamera(70, viewWidth / viewHeight, 0.1, 120);
       const renderer = new THREE.WebGPURenderer({ antialias, canvas, context, device });
-      poseRef.current = pose;
+      sessionRef.current = session;
       pickRef.current = (x: number, y: number): void => {
-        const index: number | null = pickTable(built, camera, (x / viewWidth) * 2 - 1, 1 - (y / viewHeight) * 2);
-        built.setSelectedTable(index);
-        handlersRef.current.onSelect(index === null ? null : (built.tables[index] ?? null));
+        handlersRef.current.onSelect(session.tap((x / viewWidth) * 2 - 1, 1 - (y / viewHeight) * 2));
       };
 
       let last = 0;
       let reportedAt = 0;
       let loggedAt = 0;
+      let carded = false;
       const frame = (time: number): void => {
         if (last > 0) stats.push(time - last);
-        const seconds: number = last > 0 ? Math.min((time - last) / 1000, MAX_STEP_SECONDS) : 0;
+        session.step(last > 0 ? time - last : 0, inputRef.current, autoWalkRef.current);
         last = time;
-        if (autoWalkRef.current) stepAutoWalk(world, pose, auto, seconds);
-        else stepWalk(world, pose, inputRef.current, seconds);
-        applyCameraPose(camera, pose);
-        renderer.render(built.scene, camera);
+        renderer.render(session.scene, session.camera);
         context.present();
 
-        if (time - reportedAt < REPORT_EVERY_MS) return;
+        /** Shared values, not state: the card follows on the UI thread and React renders nothing per frame. */
+        const spot: WalkAnchor | null = session.anchor(viewWidth, viewHeight);
+        if (spot) {
+          anchor.x.set(spot.x);
+          anchor.y.set(spot.y);
+          anchor.shown.set(spot.shown);
+        } else if (carded) {
+          anchor.shown.set(false);
+        }
+        carded = spot !== null;
+
+        const report = handlersRef.current.onReport;
+        if (!report || time - reportedAt < REPORT_EVERY_MS) return;
         reportedAt = time;
-        const report: WalkReport = {
+        const numbers: WalkReport = {
           backend: 'webgpu-native',
           adapter,
           ...stats.read(),
@@ -201,10 +200,10 @@ export function VenueWalkCanvas({
           width: canvas.width,
           height: canvas.height,
         };
-        handlersRef.current.onReport(report);
+        report(numbers);
         if (time - loggedAt >= LOG_EVERY_MS) {
           loggedAt = time;
-          console.log(`[venue3d] ${JSON.stringify(report)}`);
+          console.log(`[venue3d] ${JSON.stringify(numbers)}`);
         }
       };
       renderer.setAnimationLoop(frame).then(
@@ -213,10 +212,11 @@ export function VenueWalkCanvas({
       );
 
       return (): void => {
-        poseRef.current = null;
+        sessionRef.current = null;
         pickRef.current = null;
+        anchor.shown.set(false);
         disposeRenderer(renderer);
-        built.dispose();
+        session.dispose();
         device.destroy();
       };
     };
@@ -277,10 +277,10 @@ export function VenueWalkCanvas({
       stop?.();
     };
     /** `backingView` is listed because its change remounts the canvas, which needs a new renderer. */
-  }, [file, antialias, backingView, maxPixelRatio]);
+  }, [anchor, antialias, backingView, maxPixelRatio]);
 
   const handleLook = useCallback((dx: number, dy: number): void => {
-    if (poseRef.current) lookBy(poseRef.current, dx, dy);
+    sessionRef.current?.look(dx, dy);
   }, []);
   const handleTap = useCallback((x: number, y: number): void => pickRef.current?.(x, y), []);
   const handleStick = useCallback((input: WalkInput): void => {
@@ -294,7 +294,7 @@ export function VenueWalkCanvas({
           style={StyleSheet.absoluteFill}
           accessible
           accessibilityLabel="3D venue"
-          accessibilityHint="Drag to look around. Tap a table to pick it."
+          accessibilityHint="Drag to look around. Tap a table or area to see it."
         >
           {/** The backing view is fixed at mount, so a change remounts the canvas. */}
           <Canvas

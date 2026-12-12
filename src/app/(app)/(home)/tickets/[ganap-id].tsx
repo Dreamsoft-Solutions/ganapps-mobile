@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Minus, Plus } from 'lucide-react-native';
 import type { ReactElement } from 'react';
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { BackHandler, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ticketingAPI } from '@/api/endpoints/ticketing';
 import { Button } from '@/components/common/Button';
@@ -16,6 +16,8 @@ import { Text } from '@/components/common/Text';
 import { DynamicForm, HeaderStepLabel } from '@/components/forms/DynamicForm';
 import { VenueLayoutPicker } from '@/components/ticketing/VenueLayoutPicker';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { VenueWalk } from '@/components/venue-3d/VenueWalk';
+import { type WalkSpot, walkSpotsOf } from '@/components/venue-3d/walk-spots';
 import { Routes } from '@/constants/routes';
 import { Colors, Spacing } from '@/constants/theme';
 import { useFormBlocksQuery, useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
@@ -38,7 +40,10 @@ function typeDetail(type: BuyerTicketType): string {
  * Buying tickets for a ticketed Ganap: pick a Ticket Type and how many, answer the registration form when the
  * Ganap has one the buyer has not answered, then hold the tickets and go to checkout.
  *
- * @returns The ticket menu, the form step, or their loading and error states.
+ * A Ganap with a layout also offers its venue as a 3D walk (behind `feature_venue_layouts_3d`): Rent on a Table
+ * or Area there closes the walk and picks that spot here, as a tap on the 2D map does.
+ *
+ * @returns The ticket menu, the 3D walk, the form step, or their loading and error states.
  */
 export default function GanapTicketsRoute(): ReactElement {
   const { 'ganap-id': ganapId } = useLocalSearchParams<{
@@ -56,9 +61,10 @@ export default function GanapTicketsRoute(): ReactElement {
   });
   const [typeId, setTypeId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
-  const [step, setStep] = useState<'menu' | 'form'>('menu');
+  const [step, setStep] = useState<'menu' | 'walk' | 'form'>('menu');
   const ticketingOn: boolean = useFeatureFlag('feature_ticketing');
   const layoutsOn: boolean = useFeatureFlag('feature_venue_layouts');
+  const walkOn: boolean = useFeatureFlag('feature_venue_layouts_3d');
   const layoutQuery = useVenueLayoutQuery(ganapId, ticketingOn && layoutsOn);
   const order = useMutation<TicketOrder, Error, CreateTicketOrderInput>({
     mutationFn: (input: CreateTicketOrderInput): Promise<TicketOrder> => ticketingAPI.createOrder(ganapId, input),
@@ -91,12 +97,55 @@ export default function GanapTicketsRoute(): ReactElement {
     if (!selected) return;
     order.mutate({ ticketTypeId: selected.id, quantity: count, answers });
   };
+  const pickSpot = (spot: VenueSpot): void => {
+    setTypeId(spot.ticketTypeId);
+    setQuantity(1);
+  };
+
+  const walking: boolean = step === 'walk';
+  useFocusEffect(
+    useCallback((): (() => void) | undefined => {
+      if (!walking) return undefined;
+      /** Android's back button closes the walk, as the header's does, instead of leaving the ticket screen. */
+      const subscription = BackHandler.addEventListener('hardwareBackPress', (): boolean => {
+        setStep('menu');
+        return true;
+      });
+      return (): void => subscription.remove();
+    }, [walking]),
+  );
 
   if (!ticketingOn) {
     return (
       <View className="flex-1 bg-background">
         <ScreenHeader title="Tickets" onBack={router.back} backHint="Returns to event details" />
         <Empty message="Buying tickets is not available in the app yet." />
+      </View>
+    );
+  }
+
+  if (walking && layoutQuery.data) {
+    const layout = { ...layoutQuery.data, spots };
+    return (
+      <View className="flex-1 bg-background">
+        <ScreenHeader
+          title="3D view"
+          subtitle={detailQuery.data?.title}
+          onBack={(): void => setStep('menu')}
+          backHint="Returns to the ticket menu"
+        />
+        <VenueWalk
+          layout={layout}
+          spots={walkSpotsOf(layout, types)}
+          initialFloorId={selectedSpot?.floorId}
+          onRent={(rented: WalkSpot): void => {
+            const spot: VenueSpot | undefined = spots.find(
+              (candidate: VenueSpot): boolean => candidate.elementId === rented.elementId,
+            );
+            if (spot) pickSpot(spot);
+            setStep('menu');
+          }}
+        />
       </View>
     );
   }
@@ -169,10 +218,8 @@ export default function GanapTicketsRoute(): ReactElement {
                   layout={{ ...layoutQuery.data, spots }}
                   types={types}
                   selectedTypeId={selected?.id}
-                  onSelect={(spot: VenueSpot): void => {
-                    setTypeId(spot.ticketTypeId);
-                    setQuantity(1);
-                  }}
+                  onSelect={pickSpot}
+                  onViewIn3d={walkOn ? (): void => setStep('walk') : undefined}
                 />
                 <View className="h-lg" />
               </>
