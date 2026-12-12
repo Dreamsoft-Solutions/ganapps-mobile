@@ -12,7 +12,8 @@ import type { WebViewerMessage, WebViewerOptions } from './web-viewer-messages';
 
 declare global {
   interface Window {
-    __VENUE_WALK__?: Partial<WebViewerOptions>;
+    /** Starts the page with the app's options. The app calls it through `injectJavaScript` after `hello`. */
+    __venueStart?: (options: WebViewerOptions) => void;
     /** Swaps the floor, or refreshes how its spots are selling. The app calls it through `injectJavaScript`. */
     __venueSetFloor?: (walk: WalkFloor) => void;
     ReactNativeWebView?: { postMessage: (message: string) => void };
@@ -24,6 +25,8 @@ const REPORT_EVERY_MS = 500;
 const TAP_SLOP = 8;
 const STICK_SIZE = 128;
 const STICK_TRAVEL = 36;
+/** The card is not moved for less than this many pixels. */
+const ANCHOR_SLOP = 0.25;
 
 function post(message: WebViewerMessage): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify(message));
@@ -68,17 +71,19 @@ function makeStick(onChange: (input: WalkInput) => void): HTMLElement {
   return base;
 }
 
+/**
+ * Asks the app for its options and waits for them. A script injected before the page loads is not reliable on
+ * Android: once the page is cached it can run after this file does, so the page asks instead.
+ */
+function optionsFromApp(): Promise<WebViewerOptions> {
+  return new Promise<WebViewerOptions>((resolve: (options: WebViewerOptions) => void): void => {
+    window.__venueStart = resolve;
+    post({ type: 'hello' });
+  });
+}
+
 async function main(): Promise<void> {
-  const given: Partial<WebViewerOptions> = window.__VENUE_WALK__ ?? {};
-  if (!given.walk) throw new Error('The web viewer was opened without a floor');
-  const options: WebViewerOptions = {
-    autoWalk: false,
-    report: false,
-    forceWebGL: true,
-    maxPixelRatio: 3,
-    ...given,
-    walk: given.walk,
-  };
+  const options: WebViewerOptions = await optionsFromApp();
   const canvas: HTMLCanvasElement = document.createElement('canvas');
   document.body.append(canvas);
 
@@ -138,7 +143,7 @@ async function main(): Promise<void> {
 
   let last = 0;
   let reportedAt = 0;
-  let carded = false;
+  let sent: WalkAnchor | null = null;
   let ready = false;
   await renderer.setAnimationLoop((time: number): void => {
     if (last > 0) stats.push(time - last);
@@ -150,11 +155,23 @@ async function main(): Promise<void> {
       post({ type: 'ready' });
     }
 
-    /** The card is the app's own view over this page, so it needs the spot's place every frame. */
+    /** The card is the app's own view over this page, so it is told where the spot is. */
     const spot: WalkAnchor | null = session.anchor(window.innerWidth, window.innerHeight);
-    if (spot) post({ type: 'anchor', ...spot });
-    else if (carded) post({ type: 'anchor', x: 0, y: 0, shown: false });
-    carded = spot !== null;
+    if (spot) {
+      /** Each message crosses to the app's JS thread: send one only when the card has to move. */
+      const moved: boolean =
+        sent === null ||
+        sent.shown !== spot.shown ||
+        Math.abs(sent.x - spot.x) > ANCHOR_SLOP ||
+        Math.abs(sent.y - spot.y) > ANCHOR_SLOP;
+      if (moved) {
+        sent = spot;
+        post({ type: 'anchor', ...spot });
+      }
+    } else if (sent !== null) {
+      sent = null;
+      post({ type: 'anchor', x: 0, y: 0, shown: false });
+    }
 
     if (!options.report || time - reportedAt < REPORT_EVERY_MS) return;
     reportedAt = time;

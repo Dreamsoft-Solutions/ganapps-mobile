@@ -215,8 +215,10 @@ export function VenueWalkCanvas({
         sessionRef.current = null;
         pickRef.current = null;
         anchor.shown.set(false);
-        disposeRenderer(renderer);
+        /** The scene first, while the renderer can still let go of what it holds for each texture and shape. */
+        void renderer.setAnimationLoop(null);
         session.dispose();
+        disposeRenderer(renderer);
         device.destroy();
       };
     };

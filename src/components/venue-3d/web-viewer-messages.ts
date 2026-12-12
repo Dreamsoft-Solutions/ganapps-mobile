@@ -1,7 +1,7 @@
 import type { WalkReport } from './frame-stats';
 import type { WalkAnchor, WalkFloor } from './walk-session';
 
-/** What the app tells the web viewer before it starts, as `window.__VENUE_WALK__`. */
+/** What the app tells the web viewer when it starts, through `window.__venueStart`. */
 export interface WebViewerOptions {
   /** The floor to walk and how its spots are selling. */
   walk: WalkFloor;
@@ -17,12 +17,14 @@ export interface WebViewerOptions {
 
 /** What the web viewer posts back to the app. */
 export type WebViewerMessage =
+  /** The page's script is running and waits for `window.__venueStart`. */
+  | { type: 'hello' }
   /** The page has drawn its first floor and takes `window.__venueSetFloor` calls. */
   | { type: 'ready' }
   | { type: 'report'; report: WalkReport }
   /** A tap picked a rentable spot (its element id), or missed them all (`null`). */
   | { type: 'select'; elementId: string | null }
-  /** Where the picked spot's card points, in CSS pixels from the page's top-left corner. Sent every frame. */
+  /** Where the picked spot's card points, in CSS pixels from the page's top-left corner. Sent when it moves. */
   | ({ type: 'anchor' } & WalkAnchor)
   | { type: 'failed'; message: string };
 
@@ -48,6 +50,7 @@ export function parseWebViewerMessage(data: string): WebViewerMessage | null {
     /** The page is our own bundle, built from the same `WalkReport` type; the fps check rejects strays. */
     return { type: 'report', report: parsed.report as unknown as WalkReport };
   }
+  if (parsed.type === 'hello') return { type: 'hello' };
   if (parsed.type === 'ready') return { type: 'ready' };
   if (parsed.type === 'select' && (typeof parsed.elementId === 'string' || parsed.elementId === null)) {
     return { type: 'select', elementId: parsed.elementId };

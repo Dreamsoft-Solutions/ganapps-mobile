@@ -15,7 +15,7 @@ const VIEWER_PAGE: number = require('../../../assets/venue-3d/viewer.html');
 interface VenueWalkWebViewProps {
   /** The floor to walk and how its spots are selling. */
   walk: WalkFloor;
-  /** What the page reads once at start; a change reloads it. */
+  /** What the page is told once at start; a change reloads it. */
   options: Omit<WebViewerOptions, 'walk'>;
   /** Where the picked spot's card points, written from the page's frames. */
   anchor: WalkCardAnchor;
@@ -81,6 +81,11 @@ export function VenueWalkWebView({
       case 'select':
         onSelect(message.elementId);
         return;
+      case 'hello':
+        webRef.current?.injectJavaScript(
+          `window.__venueStart?.(${JSON.stringify({ ...options, walk: walkRef.current } satisfies WebViewerOptions)}); true;`,
+        );
+        return;
       case 'ready':
         /** The page started with the floor it was loaded with; hand it the one on screen now. */
         sendFloor();
@@ -94,7 +99,7 @@ export function VenueWalkWebView({
   return (
     <View style={StyleSheet.absoluteFill}>
       <WebView
-        /** The options are read once at page start, so a change reloads the page. */
+        /** The page takes its options once, when it says hello, so a change reloads it. */
         key={optionsKey}
         ref={webRef}
         source={{ uri }}
@@ -104,7 +109,6 @@ export function VenueWalkWebView({
         javaScriptEnabled
         scrollEnabled={false}
         overScrollMode="never"
-        injectedJavaScriptBeforeContentLoaded={`window.__VENUE_WALK__ = ${JSON.stringify({ ...options, walk })}; true;`}
         onMessage={handleMessage}
         onError={(event): void => onFailed(event.nativeEvent.description)}
         accessibilityLabel="3D venue, web viewer"
