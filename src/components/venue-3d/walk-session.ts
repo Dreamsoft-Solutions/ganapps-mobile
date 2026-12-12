@@ -29,6 +29,8 @@ const CARD_LIFT = 0.45;
 /** A frame longer than this is clamped, so a stall never throws the walker through a wall. */
 const MAX_STEP_SECONDS = 0.1;
 const FIELD_OF_VIEW = 70;
+/** How much of a drag turns the head. A phone held upright sees a narrow slice, so the mouse's rate spins it too fast. */
+const TOUCH_LOOK = 0.6;
 
 /** One floor to walk, with how each of its rentable Tables and Areas is selling. */
 export interface WalkFloor {
@@ -124,7 +126,7 @@ export function createWalkSession(first: WalkFloor): WalkSession {
       camera.updateProjectionMatrix();
     },
     /** The view follows the finger, as a map or a street-level photo does: dragging right brings in what is on the left. */
-    look: (dx: number, dy: number): void => lookBy(pose, -dx, -dy),
+    look: (dx: number, dy: number): void => lookBy(pose, -dx * TOUCH_LOOK, -dy * TOUCH_LOOK),
     tap: (ndcX: number, ndcY: number): string | null => {
       if (!built) return null;
       camera.updateMatrixWorld();
