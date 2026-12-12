@@ -1,12 +1,13 @@
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { ticketingAPI } from '@/api/endpoints/ticketing';
 import { useAuthStore } from '@/store/auth.store';
-import type { BuyerTicketTypes, HeldTicket, TicketOrder } from '@/types/ticketing.types';
+import type { BuyerTicketTypes, HeldTicket, TicketOrder, VenueLayout } from '@/types/ticketing.types';
 
 export const ticketingQueryKeys = {
   types: (ganapId: string) => ['ticketing', 'types', ganapId] as const,
   order: (orderId: string) => ['ticketing', 'order', orderId] as const,
   mine: () => ['ticketing', 'mine'] as const,
+  layout: (ganapId: string) => ['ticketing', 'layout', ganapId] as const,
 };
 
 /** How often an unpaid Order is checked while the buyer pays in their banking app. */
@@ -18,6 +19,16 @@ export function useTicketTypesQuery(ganapId: string): UseQueryResult<BuyerTicket
     queryKey: ticketingQueryKeys.types(ganapId),
     queryFn: (): Promise<BuyerTicketTypes> => ticketingAPI.listTypes(ganapId),
     enabled: ganapId.length > 0,
+    staleTime: 15_000,
+  });
+}
+
+/** A Ganap's 2D layout, only asked for when venue layouts are on. */
+export function useVenueLayoutQuery(ganapId: string, enabled: boolean): UseQueryResult<VenueLayout, Error> {
+  return useQuery<VenueLayout, Error>({
+    queryKey: ticketingQueryKeys.layout(ganapId),
+    queryFn: (): Promise<VenueLayout> => ticketingAPI.layout(ganapId),
+    enabled: enabled && ganapId.length > 0,
     staleTime: 15_000,
   });
 }

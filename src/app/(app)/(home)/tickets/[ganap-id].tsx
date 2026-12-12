@@ -14,16 +14,17 @@ import { ListGroup, ListRow } from '@/components/common/ListGroup';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
 import { DynamicForm, HeaderStepLabel } from '@/components/forms/DynamicForm';
+import { VenueLayoutPicker } from '@/components/ticketing/VenueLayoutPicker';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { Routes } from '@/constants/routes';
 import { Colors, Spacing } from '@/constants/theme';
 import { useFormBlocksQuery, useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
-import { useTicketTypesQuery } from '@/hooks/queries/useTicketingQuery';
+import { useTicketTypesQuery, useVenueLayoutQuery } from '@/hooks/queries/useTicketingQuery';
 import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { SubmitFormAnswersInput } from '@/types/ganap.types';
-import type { BuyerTicketType, CreateTicketOrderInput, TicketOrder } from '@/types/ticketing.types';
+import type { BuyerTicketType, CreateTicketOrderInput, TicketOrder, VenueSpot } from '@/types/ticketing.types';
 import { formatPeso } from '@/utils/money';
 import { getQueryFailure } from '@/utils/query-failure';
 
@@ -40,7 +41,9 @@ function typeDetail(type: BuyerTicketType): string {
  * @returns The ticket menu, the form step, or their loading and error states.
  */
 export default function GanapTicketsRoute(): ReactElement {
-  const { 'ganap-id': ganapId } = useLocalSearchParams<{ 'ganap-id': string }>();
+  const { 'ganap-id': ganapId } = useLocalSearchParams<{
+    'ganap-id': string;
+  }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = Colors[useResolvedTheme()];
@@ -55,6 +58,8 @@ export default function GanapTicketsRoute(): ReactElement {
   const [quantity, setQuantity] = useState<number>(1);
   const [step, setStep] = useState<'menu' | 'form'>('menu');
   const ticketingOn: boolean = useFeatureFlag('feature_ticketing');
+  const layoutsOn: boolean = useFeatureFlag('feature_venue_layouts');
+  const layoutQuery = useVenueLayoutQuery(ganapId, ticketingOn && layoutsOn);
   const order = useMutation<TicketOrder, Error, CreateTicketOrderInput>({
     mutationFn: (input: CreateTicketOrderInput): Promise<TicketOrder> => ticketingAPI.createOrder(ganapId, input),
     onSuccess: (created: TicketOrder): void => router.replace(Routes.ticketOrder(created.id)),
@@ -62,10 +67,22 @@ export default function GanapTicketsRoute(): ReactElement {
 
   const types: BuyerTicketType[] = typesQuery.data?.types ?? [];
   const onSaleTypes: BuyerTicketType[] = types.filter((type: BuyerTicketType): boolean => type.onSale);
+  // Tables and Areas are picked on the layout; the list keeps general admission (#354).
+  const spots: VenueSpot[] = layoutsOn
+    ? (layoutQuery.data?.spots ?? []).filter((spot: VenueSpot): boolean => spot.ticketTypeId !== null)
+    : [];
+  const spotTypeIds: ReadonlySet<string | null> = new Set(spots.map((spot: VenueSpot) => spot.ticketTypeId));
+  const listTypes: BuyerTicketType[] = types.filter((type: BuyerTicketType): boolean => !spotTypeIds.has(type.id));
   const selected: BuyerTicketType | undefined =
-    types.find((type: BuyerTicketType): boolean => type.id === typeId && type.onSale) ?? onSaleTypes[0];
+    types.find((type: BuyerTicketType): boolean => type.id === typeId && type.onSale) ??
+    listTypes.find((type: BuyerTicketType): boolean => type.onSale);
+  const selectedSpot: VenueSpot | undefined = spots.find(
+    (spot: VenueSpot): boolean => spot.ticketTypeId === selected?.id,
+  );
+  // An Area is sold whole: one order takes all of it.
+  const wholeArea: boolean = selectedSpot?.kind === 'AREA';
   const maxQuantity: number = selected ? Math.min(typesQuery.data?.orderLimit ?? 1, selected.remaining) : 1;
-  const count: number = Math.min(quantity, maxQuantity);
+  const count: number = wholeArea && selectedSpot ? selectedSpot.capacity : Math.min(quantity, maxQuantity);
   const blocks = answered ? [] : (blocksQuery.data ?? []);
   const needsForm: boolean = blocks.length > 0;
   const stepCount: number = needsForm ? 3 : 2;
@@ -104,7 +121,11 @@ export default function GanapTicketsRoute(): ReactElement {
 
   const failure: Error | null =
     getQueryFailure(detailQuery) ?? getQueryFailure(typesQuery) ?? getQueryFailure(blocksQuery);
-  const loading: boolean = detailQuery.isLoading || typesQuery.isLoading || (!answered && blocksQuery.isLoading);
+  const loading: boolean =
+    detailQuery.isLoading ||
+    typesQuery.isLoading ||
+    (!answered && blocksQuery.isLoading) ||
+    (layoutsOn && layoutQuery.isLoading);
 
   return (
     <View className="flex-1 bg-background">
@@ -133,61 +154,91 @@ export default function GanapTicketsRoute(): ReactElement {
         <>
           <ScrollView
             className="flex-1"
-            contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm, paddingBottom: 160 }}
+            contentContainerStyle={{
+              paddingHorizontal: Spacing.md,
+              paddingTop: Spacing.sm,
+              paddingBottom: 160,
+            }}
             onScroll={onScroll}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
           >
-            <ListGroup
-              header="Ticket"
-              footer={
-                typesQuery.data?.feePayer === 'BUYER'
-                  ? 'Prices include the processing fee.'
-                  : 'The organizer pays the processing fee.'
-              }
-            >
-              {types.map(
-                (type: BuyerTicketType): ReactElement => (
-                  <ListRow
-                    key={type.id}
-                    title={type.name}
-                    detail={typeDetail(type)}
-                    value={formatPeso(type.finalPriceMinor)}
-                    checked={type.id === selected?.id}
-                    onPress={type.onSale ? (): void => setTypeId(type.id) : undefined}
-                    accessibilityHint="Selects this ticket"
-                  />
-                ),
-              )}
-            </ListGroup>
-            <View className="h-lg" />
-            <ListGroup header="Quantity" footer={`Up to ${maxQuantity} in one order.`}>
-              <ListRow
-                title={count === 1 ? '1 ticket' : `${count} tickets`}
-                control={
-                  <View className="flex-row items-center gap-sm">
-                    <IconButton
-                      variant="glass"
-                      size="sm"
-                      accessibilityLabel="One fewer ticket"
-                      disabled={count <= 1}
-                      onPress={(): void => setQuantity(count - 1)}
-                    >
-                      <Minus size={16} color={colors.foreground} />
-                    </IconButton>
-                    <IconButton
-                      variant="glass"
-                      size="sm"
-                      accessibilityLabel="One more ticket"
-                      disabled={count >= maxQuantity}
-                      onPress={(): void => setQuantity(count + 1)}
-                    >
-                      <Plus size={16} color={colors.foreground} />
-                    </IconButton>
+            {spots.length > 0 && layoutQuery.data ? (
+              <>
+                <ListGroup header="Pick a spot">
+                  <View className="p-sm">
+                    <VenueLayoutPicker
+                      layout={{ ...layoutQuery.data, spots }}
+                      types={types}
+                      selectedTypeId={selected?.id}
+                      onSelect={(spot: VenueSpot): void => {
+                        setTypeId(spot.ticketTypeId);
+                        setQuantity(1);
+                      }}
+                    />
                   </View>
+                </ListGroup>
+                <View className="h-lg" />
+              </>
+            ) : null}
+            {listTypes.length > 0 ? (
+              <ListGroup
+                header={spots.length > 0 ? 'General admission' : 'Ticket'}
+                footer={
+                  typesQuery.data?.feePayer === 'BUYER'
+                    ? 'Prices include the processing fee.'
+                    : 'The organizer pays the processing fee.'
                 }
-              />
-            </ListGroup>
+              >
+                {listTypes.map(
+                  (type: BuyerTicketType): ReactElement => (
+                    <ListRow
+                      key={type.id}
+                      title={type.name}
+                      detail={typeDetail(type)}
+                      value={formatPeso(type.finalPriceMinor)}
+                      checked={type.id === selected?.id}
+                      onPress={type.onSale ? (): void => setTypeId(type.id) : undefined}
+                      accessibilityHint="Selects this ticket"
+                    />
+                  ),
+                )}
+              </ListGroup>
+            ) : null}
+            <View className="h-lg" />
+            {wholeArea && selectedSpot ? (
+              <ListGroup header="Quantity" footer="An area is sold whole, to one buyer.">
+                <ListRow title={`${selectedSpot.capacity} tickets`} detail={selectedSpot.label ?? 'Area'} />
+              </ListGroup>
+            ) : selected ? (
+              <ListGroup header="Quantity" footer={`Up to ${maxQuantity} in one order.`}>
+                <ListRow
+                  title={count === 1 ? '1 ticket' : `${count} tickets`}
+                  control={
+                    <View className="flex-row items-center gap-sm">
+                      <IconButton
+                        variant="glass"
+                        size="sm"
+                        accessibilityLabel="One fewer ticket"
+                        disabled={count <= 1}
+                        onPress={(): void => setQuantity(count - 1)}
+                      >
+                        <Minus size={16} color={colors.foreground} />
+                      </IconButton>
+                      <IconButton
+                        variant="glass"
+                        size="sm"
+                        accessibilityLabel="One more ticket"
+                        disabled={count >= maxQuantity}
+                        onPress={(): void => setQuantity(count + 1)}
+                      >
+                        <Plus size={16} color={colors.foreground} />
+                      </IconButton>
+                    </View>
+                  }
+                />
+              </ListGroup>
+            ) : null}
           </ScrollView>
           <View
             pointerEvents="box-none"

@@ -87,3 +87,48 @@ export interface TicketCredential {
   algorithm: 'HMAC-SHA256';
   qrFormat: string;
 }
+
+/** What an element of a venue layout is (#353). Only Tables and Areas are sold. */
+export type VenueElementKind = 'TABLE' | 'CHAIR' | 'AREA' | 'PLATFORM' | 'FLOOR_OUTLINE' | 'MARKER';
+
+/** One shape on a floor, in metres. */
+export interface VenueElement {
+  id: string;
+  kind: VenueElementKind;
+  label?: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number | null;
+  rentable?: boolean | null;
+  tableId?: string | null;
+}
+
+export interface VenueFloor {
+  id: string;
+  name: string;
+  position: number;
+  width: number;
+  height: number;
+  backgroundImageUrl?: string | null;
+  elements: VenueElement[];
+}
+
+/** A Table or Area for sale. A Table sells seats; an Area is sold whole. Held and sold both count as taken. */
+export interface VenueSpot {
+  elementId: string;
+  floorId: string;
+  kind: 'TABLE' | 'AREA';
+  label: string | null;
+  capacity: number;
+  ticketTypeId: string | null;
+  priceMinor: number | null;
+  available: number;
+}
+
+/** A Ganap's 2D layout (`GET /ganaps/:id/layout`). */
+export interface VenueLayout {
+  floors: VenueFloor[];
+  spots: VenueSpot[];
+}
