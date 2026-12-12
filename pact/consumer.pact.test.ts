@@ -370,6 +370,33 @@ describe('mobile to server contract', () => {
       });
   });
 
+  for (const { method, follow, followerCount } of [
+    { method: 'PUT', follow: true, followerCount: 129 },
+    { method: 'DELETE', follow: false, followerCount: 128 },
+  ] as const) {
+    it(`${follow ? 'follows' : 'unfollows'} a Business`, async () => {
+      await pact
+        .addInteraction()
+        .given('a user can follow a Business')
+        .uponReceiving(`a mobile Business ${follow ? 'follow' : 'unfollow'} request`)
+        .withRequest(method, '/api/v1/businesses/business-1/follow', (request) => {
+          request.headers(authHeaders);
+        })
+        .willRespondWith(200, (response) => {
+          response.headers(responseHeaders).jsonBody({
+            success: true,
+            statusCode: 200,
+            data: { followerCount: integer(followerCount), isFollowing: follow },
+          });
+        })
+        .executeTest(async ({ url }) => {
+          const { businessesAPI } = await client(url, true);
+          const result = follow ? await businessesAPI.follow('business-1') : await businessesAPI.unfollow('business-1');
+          expect(result).toEqual({ followerCount, isFollowing: follow });
+        });
+    });
+  }
+
   it('loads the signed-in user Friend Code', async () => {
     await pact
       .addInteraction()

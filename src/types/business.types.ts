@@ -20,6 +20,16 @@ export interface BusinessDetail {
   registeredAt?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Present only while the server's `feature_business_follow` is on. */
+  followerCount?: number;
+  /** Whether the signed-in User follows this Business; present with `followerCount`. */
+  isFollowing?: boolean;
+}
+
+/** The follower count and the caller's follow state after a follow or unfollow. */
+export interface BusinessFollowSummary {
+  followerCount: number;
+  isFollowing: boolean;
 }
 
 /** Public Business profile returned by `GET /businesses/public/:slug`. */
