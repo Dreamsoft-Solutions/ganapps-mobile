@@ -786,6 +786,58 @@ describe('mobile to server contract', () => {
       });
   });
 
+  it('loads the 2D layout of a Ganap to pick a spot', async () => {
+    await pact
+      .addInteraction()
+      .given('a Ganap has a venue layout')
+      .uponReceiving('a mobile venue layout request')
+      .withRequest('GET', '/api/v1/ganaps/ganap-1/layout')
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            floors: eachLike({
+              id: string('0b7e4d2a-9c3f-4e1a-8d5b-2f6a1c9e3b77'),
+              name: string('Ground floor'),
+              position: integer(0),
+              width: number(30),
+              height: number(20),
+              backgroundImageUrl: string('https://example.com/plan.png'),
+              elements: eachLike({
+                id: string('6f1c2b1e-4a8d-4c1e-9b2a-0d3f5e7a9c11'),
+                kind: string('TABLE'),
+                label: string('Table 1'),
+                x: number(4.5),
+                y: number(3),
+                width: number(1.5),
+                height: number(1.5),
+                rotation: number(0),
+                rentable: boolean(true),
+              }),
+            }),
+            spots: eachLike({
+              elementId: string('6f1c2b1e-4a8d-4c1e-9b2a-0d3f5e7a9c11'),
+              floorId: string('0b7e4d2a-9c3f-4e1a-8d5b-2f6a1c9e3b77'),
+              kind: string('TABLE'),
+              label: string('Table 1'),
+              capacity: integer(4),
+              ticketTypeId: string('type-1'),
+              priceMinor: integer(200000),
+              available: integer(4),
+            }),
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ticketingAPI } = await client(url, true);
+        await expect(ticketingAPI.layout('ganap-1')).resolves.toMatchObject({
+          floors: [{ name: 'Ground floor', elements: [{ kind: 'TABLE' }] }],
+          spots: [{ kind: 'TABLE', capacity: 4, available: 4 }],
+        });
+      });
+  });
+
   it('holds tickets with the registration answers and opens a QR Ph checkout', async () => {
     await pact
       .addInteraction()

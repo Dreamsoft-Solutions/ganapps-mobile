@@ -5,6 +5,7 @@ import type {
   HeldTicket,
   TicketCredential,
   TicketOrder,
+  VenueLayout,
 } from '@/types/ticketing.types';
 
 /** Buying tickets for a ticketed Ganap. */
@@ -12,6 +13,10 @@ export const ticketingAPI = {
   /** The Ganap's ticket menu (public). */
   listTypes: (ganapId: string): Promise<BuyerTicketTypes> =>
     axiosInstance.get<BuyerTicketTypes>(`/ganaps/${ganapId}/ticket-types`).then((res) => res.data),
+
+  /** The Ganap's 2D layout and its spots for sale (public, behind `feature_venue_layouts`). */
+  layout: (ganapId: string): Promise<VenueLayout> =>
+    axiosInstance.get<VenueLayout>(`/ganaps/${ganapId}/layout`).then((res) => res.data),
 
   /** Holds the tickets and opens a QR Ph checkout. The Order is paid only when the server says so. */
   createOrder: (ganapId: string, input: CreateTicketOrderInput): Promise<TicketOrder> =>
