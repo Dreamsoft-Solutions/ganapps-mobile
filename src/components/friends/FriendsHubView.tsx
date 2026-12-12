@@ -417,7 +417,9 @@ function AddFriendModal({
               className="flex-1 self-stretch text-input-md text-foreground"
             />
           </View>
-          <Text className="mt-1 ml-md text-label-sm text-muted-foreground">12 characters.</Text>
+          <Text className="mt-1 ml-md text-label-sm text-muted-foreground">
+            {expiringCodes ? '8 characters. Codes last 24 hours.' : '12 characters.'}
+          </Text>
           <View className="mt-sm">
             <Button
               variant="outline"

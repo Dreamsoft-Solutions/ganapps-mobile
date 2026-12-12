@@ -59,7 +59,8 @@ export function MyCodeSheet(props: MyCodeSheetProps): ReactElement {
 const MINUTE_MS: number = 60_000;
 
 function timeLeftLabel(expiresAt: string, now: number): string {
-  const minutes: number = Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / MINUTE_MS));
+  const minutes: number = Math.max(0, Math.floor((Date.parse(expiresAt) - now) / MINUTE_MS));
+  if (minutes < 1) return 'Expires in under a minute';
   if (minutes < 60) return `Expires in ${minutes} min`;
   const hours: number = Math.floor(minutes / 60);
   const rest: number = minutes % 60;
