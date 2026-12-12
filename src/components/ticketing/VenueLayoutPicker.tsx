@@ -119,9 +119,7 @@ export function VenueLayoutPicker({ layout, types, selectedTypeId, onSelect }: V
                   detail={spotDetail(spot, state)}
                   value={
                     type && open
-                      ? spot.kind === 'AREA'
-                        ? formatPeso(type.finalPriceMinor * spot.capacity)
-                        : `${formatPeso(type.finalPriceMinor)} a seat`
+                      ? `${formatPeso(type.finalPriceMinor)} ${spot.kind === 'AREA' ? 'a person' : 'a seat'}`
                       : undefined
                   }
                   checked={type !== undefined && type.id === selectedTypeId}
