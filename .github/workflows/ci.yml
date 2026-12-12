@@ -65,7 +65,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Dreamsoft-Solutions/ganapps-server
-          ref: ${{ github.head_ref == vars.PACT_SERVER_REF && vars.PACT_SERVER_REF || 'master' }}
+          # A v2 pull request is verified against the server's v2 branch, which has the v2 endpoints.
+          ref: ${{ github.head_ref == vars.PACT_SERVER_REF && vars.PACT_SERVER_REF || github.base_ref == 'feat/ganapps-v2' && 'feat/ganapps-v2' || 'master' }}
           token: ${{ secrets.PACT_REPO_TOKEN }}
           path: .pact-provider
           persist-credentials: false
