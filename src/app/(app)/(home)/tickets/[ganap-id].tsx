@@ -165,19 +165,15 @@ export default function GanapTicketsRoute(): ReactElement {
           >
             {spots.length > 0 && layoutQuery.data ? (
               <>
-                <ListGroup header="Pick a spot">
-                  <View className="p-sm">
-                    <VenueLayoutPicker
-                      layout={{ ...layoutQuery.data, spots }}
-                      types={types}
-                      selectedTypeId={selected?.id}
-                      onSelect={(spot: VenueSpot): void => {
-                        setTypeId(spot.ticketTypeId);
-                        setQuantity(1);
-                      }}
-                    />
-                  </View>
-                </ListGroup>
+                <VenueLayoutPicker
+                  layout={{ ...layoutQuery.data, spots }}
+                  types={types}
+                  selectedTypeId={selected?.id}
+                  onSelect={(spot: VenueSpot): void => {
+                    setTypeId(spot.ticketTypeId);
+                    setQuantity(1);
+                  }}
+                />
                 <View className="h-lg" />
               </>
             ) : null}

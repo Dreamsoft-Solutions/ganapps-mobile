@@ -17,6 +17,7 @@ import { formatPeso } from '@/utils/money';
 export type SpotState = 'free' | 'partly' | 'taken' | 'closed';
 
 const MAX_ZOOM = 4;
+const LABEL_SCALE = 40;
 
 /**
  * Whether a spot can be bought now.
@@ -76,27 +77,31 @@ export function VenueLayoutPicker({ layout, types, selectedTypeId, onSelect }: V
 
   return (
     <View className="gap-md">
-      {floors.length > 1 && floor ? (
-        <SegmentControl
-          label="Floors"
-          value={floor.id}
-          options={floors.map((f: VenueFloor) => ({
-            value: f.id,
-            label: f.name,
-          }))}
-          onChange={setFloorId}
-        />
-      ) : null}
-      {floor ? (
-        <FloorMap
-          key={floor.id}
-          floor={floor}
-          spots={layout.spots.filter((spot: VenueSpot): boolean => spot.floorId === floor.id)}
-          stateOf={(spot: VenueSpot): SpotState => spotState(spot, typeOf(spot))}
-          selectedTypeId={selectedTypeId}
-          onPick={pick}
-        />
-      ) : null}
+      <ListGroup header="Pick a spot">
+        <View className="gap-sm p-sm">
+          {floors.length > 1 && floor ? (
+            <SegmentControl
+              label="Floors"
+              value={floor.id}
+              options={floors.map((f: VenueFloor) => ({
+                value: f.id,
+                label: f.name,
+              }))}
+              onChange={setFloorId}
+            />
+          ) : null}
+          {floor ? (
+            <FloorMap
+              key={floor.id}
+              floor={floor}
+              spots={layout.spots.filter((spot: VenueSpot): boolean => spot.floorId === floor.id)}
+              stateOf={(spot: VenueSpot): SpotState => spotState(spot, typeOf(spot))}
+              selectedTypeId={selectedTypeId}
+              onPick={pick}
+            />
+          ) : null}
+        </View>
+      </ListGroup>
       <Legend />
       {floors.map((f: VenueFloor): ReactElement | null => {
         const spots: VenueSpot[] = layout.spots.filter((spot: VenueSpot): boolean => spot.floorId === f.id);
@@ -136,7 +141,7 @@ function Legend(): ReactElement {
   const colors = Colors[useResolvedTheme()];
   const items: ReadonlyArray<{ label: string; color: string }> = [
     { label: 'Free', color: colors.primary },
-    { label: 'Partly taken', color: colors['warning-foreground'] },
+    { label: 'Partly taken', color: colors.save },
     { label: 'Taken', color: colors['muted-foreground'] },
   ];
   return (
@@ -242,7 +247,7 @@ function FloorMap({
   }));
 
   const fillOf = (state: SpotState): string =>
-    state === 'free' ? colors.primary : state === 'partly' ? colors['warning-foreground'] : colors['muted-foreground'];
+    state === 'free' ? colors.primary : state === 'partly' ? colors.save : colors['muted-foreground'];
 
   return (
     <View
@@ -272,7 +277,7 @@ function FloorMap({
                 const w: number = element.width;
                 const h: number = element.height;
                 const fill: string = state ? fillOf(state) : element.kind === 'MARKER' ? colors.ring : colors.card;
-                const stroke: string = selected ? colors.foreground : colors['muted-foreground'];
+                const stroke: string = selected ? colors.foreground : state ? colors.card : colors['muted-foreground'];
                 const strokeWidth: number = selected ? 0.12 : 0.04;
                 const shape: ReactElement =
                   element.kind === 'TABLE' || element.kind === 'CHAIR' || element.kind === 'MARKER' ? (
@@ -299,21 +304,21 @@ function FloorMap({
                     />
                   );
                 return (
-                  <G
-                    key={element.id}
-                    transform={`translate(${element.x + w / 2} ${element.y + h / 2}) rotate(${element.rotation ?? 0})`}
-                  >
-                    {shape}
+                  <G key={element.id} transform={`translate(${element.x + w / 2} ${element.y + h / 2})`}>
+                    <G rotation={element.rotation ?? 0}>{shape}</G>
                     {spot ? (
-                      <SvgText
-                        textAnchor="middle"
-                        alignmentBaseline="central"
-                        fontSize={Math.min(0.45, Math.max(0.22, h / 3))}
-                        fontWeight="600"
-                        fill={colors.foreground}
-                      >
-                        {spotName(spot)}
-                      </SvgText>
+                      // Text is drawn large and scaled down: Android garbles glyphs at sub-pixel font sizes.
+                      <G scale={1 / LABEL_SCALE}>
+                        <SvgText
+                          textAnchor="middle"
+                          alignmentBaseline="central"
+                          fontSize={Math.min(0.45, Math.max(0.22, h / 3)) * LABEL_SCALE}
+                          fontWeight="600"
+                          fill={colors.foreground}
+                        >
+                          {spotName(spot)}
+                        </SvgText>
+                      </G>
                     ) : element.kind === 'MARKER' ? (
                       <Circle r={0.05} fill={colors.card} />
                     ) : null}
