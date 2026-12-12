@@ -4,8 +4,11 @@ import type { ParsedApiError } from './error-handling';
 /** The exact case-insensitive Crockford alphabet accepted by the server. */
 export const FRIEND_CODE_ALPHABET: string = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-/** Friend Codes are always exactly twelve characters after normalization. */
+/** Permanent Friend Codes are twelve characters after normalization. */
 export const FRIEND_CODE_LENGTH: number = 12;
+
+/** Expiring friend codes (`feature_expiring_friend_codes`) are eight characters. */
+export const FRIEND_INVITE_CODE_LENGTH: number = 8;
 
 /**
  * Removes readability separators and normalizes a Friend Code for transport.
@@ -21,12 +24,12 @@ export function normalizeFriendCode(value: string): string {
  * Validates the client-visible shape without deciding whether a code exists.
  *
  * @param value - Raw or normalized Friend Code
- * @returns Whether the value has the server's twelve-character Crockford shape
+ * @returns Whether the value has the Crockford shape of a permanent or an expiring code
  */
 export function isValidFriendCode(value: string): boolean {
   const normalized: string = normalizeFriendCode(value);
   return (
-    normalized.length === FRIEND_CODE_LENGTH &&
+    (normalized.length === FRIEND_CODE_LENGTH || normalized.length === FRIEND_INVITE_CODE_LENGTH) &&
     [...normalized].every((character: string): boolean => FRIEND_CODE_ALPHABET.includes(character))
   );
 }
@@ -65,7 +68,8 @@ export function getFriendErrorMessage(error: Error | null | undefined, fallback:
   if (!error) return fallback;
   const errorCode: string | undefined = (error as ParsedApiError).errorCode;
   if (errorCode === ErrorCodes.FEATURE_DISABLED) return error.message || fallback;
-  if (errorCode === ErrorCodes.FRIEND_CODE_NOT_FOUND) return 'That Friend Code is not available.';
+  if (errorCode === ErrorCodes.FRIEND_CODE_NOT_FOUND)
+    return 'That Friend Code has expired or is not available. Ask for a new one.';
   if (errorCode === ErrorCodes.SOCIAL_TARGET_UNAVAILABLE) return 'This person is not available to add.';
   if (errorCode === ErrorCodes.ALREADY_FRIENDS) return 'You are already friends.';
   if (errorCode === ErrorCodes.FRIEND_REQUEST_COOLDOWN) {

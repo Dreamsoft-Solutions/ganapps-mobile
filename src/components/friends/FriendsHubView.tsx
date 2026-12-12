@@ -1,3 +1,4 @@
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { ChevronRight, Ellipsis, QrCode, Search, Shield, UserPlus, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
@@ -357,6 +358,7 @@ function AddFriendModal({
   const target: FriendUserSummary | undefined = lookupMutation.data;
   const error: Error | null = lookupMutation.error ?? createRequestMutation.error ?? null;
   const normalizedCode: string = code.trim().replace(/[\s-]/g, '').toUpperCase();
+  const expiringCodes: boolean = useFeatureFlag('feature_expiring_friend_codes');
 
   useEffect((): void => {
     setCode(initialCode ?? '');
@@ -408,14 +410,16 @@ function AddFriendModal({
               autoCapitalize="characters"
               autoCorrect={false}
               maxLength={14}
-              placeholder="XXXX XXXX XXXX"
+              placeholder={expiringCodes ? 'XXXX XXXX' : 'XXXX XXXX XXXX'}
               placeholderTextColor={Colors[theme]['muted-foreground']}
               onFocus={(): void => setCodeFocused(true)}
               onBlur={(): void => setCodeFocused(false)}
               className="flex-1 self-stretch text-input-md text-foreground"
             />
           </View>
-          <Text className="mt-1 ml-md text-label-sm text-muted-foreground">12 characters.</Text>
+          <Text className="mt-1 ml-md text-label-sm text-muted-foreground">
+            {expiringCodes ? '8 characters. Codes last 24 hours.' : '12 characters.'}
+          </Text>
           <View className="mt-sm">
             <Button
               variant="outline"

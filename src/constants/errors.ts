@@ -77,7 +77,7 @@ export const ErrorMessages: Record<string, string> = {
   [ErrorCodes.INVALID_INPUT]: 'Please check your input and try again',
   [ErrorCodes.INTERNAL_SERVER_ERROR]: 'Something went wrong. Please try again later',
   [ErrorCodes.NETWORK_ERROR]: 'No internet connection. Please check your network',
-  [ErrorCodes.FRIEND_CODE_INVALID]: 'Enter a valid 12-character Friend Code.',
+  [ErrorCodes.FRIEND_CODE_INVALID]: 'Enter a valid Friend Code.',
   [ErrorCodes.FRIEND_CODE_NOT_FOUND]: 'That Friend Code is not available.',
   [ErrorCodes.FRIEND_CODE_RATE_LIMITED]: 'Friend Code actions are temporarily limited.',
   [ErrorCodes.ALREADY_FRIENDS]: 'You are already friends.',

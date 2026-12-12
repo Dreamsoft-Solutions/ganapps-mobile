@@ -1,6 +1,7 @@
 import axiosInstance from '@/api/axios-instance';
 import type {
   FriendCode,
+  FriendInvite,
   FriendGoingRecord,
   FriendPage,
   FriendPresenceResponse,
@@ -46,6 +47,16 @@ export const friendsAPI = {
    * @returns Server-issued Friend Code and issue timestamp
    */
   getCode: (): Promise<FriendCode> => axiosInstance.get<FriendCode>('/friends/code').then((res) => res.data),
+
+  /**
+   * Issues a fresh 24-hour friend code. Earlier codes keep working until they expire.
+   *
+   * @returns The code and when it expires
+   * @example
+   * const { code, expiresAt } = await friendsAPI.createInvite(); // "7K3M-Q9XD"
+   */
+  createInvite: (): Promise<FriendInvite> =>
+    axiosInstance.post<FriendInvite>('/friends/invites').then((res) => res.data),
 
   /**
    * Replaces the current User's Friend Code.

@@ -11,6 +11,7 @@ import { useAuthStore } from '@/store/auth.store';
 import type {
   FriendCode,
   FriendGoingRecord,
+  FriendInvite,
   FriendPage,
   FriendPresenceResponse,
   FriendProfile,
@@ -28,6 +29,7 @@ export type FriendsPageParam = string | undefined;
 export const friendsQueryKeys = {
   all: ['friends'] as const,
   code: () => [...friendsQueryKeys.all, 'code'] as const,
+  invite: () => [...friendsQueryKeys.all, 'invite'] as const,
   list: (search: string) => [...friendsQueryKeys.all, 'list', search] as const,
   requests: (direction: FriendRequestDirection) => [...friendsQueryKeys.all, 'requests', direction] as const,
   profile: (userId: string) => [...friendsQueryKeys.all, 'profile', userId] as const,
@@ -197,6 +199,25 @@ export function useFriendsCodeQuery(enabled = false): UseQueryResult<FriendCode,
     queryKey: friendsQueryKeys.code(),
     queryFn: (): Promise<FriendCode> => friendsAPI.getCode(),
     ...FRIENDS_QUERY_OPTIONS,
+    retry: shouldRetryFriendsQuery,
+    enabled: Boolean(token && enabled),
+  });
+}
+
+/**
+ * Issues a 24-hour friend code when My Code first opens, then keeps it until it expires.
+ * `refetch()` issues a fresh one (the server allows ten an hour).
+ *
+ * @param enabled - Whether the My Code surface is open with expiring codes on
+ * @returns The current expiring code query
+ */
+export function useFriendInviteQuery(enabled = false): UseQueryResult<FriendInvite, Error> {
+  const token: string | null = useAuthStore((state) => state.token);
+  return useQuery<FriendInvite, Error>({
+    queryKey: friendsQueryKeys.invite(),
+    queryFn: (): Promise<FriendInvite> => friendsAPI.createInvite(),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
     retry: shouldRetryFriendsQuery,
     enabled: Boolean(token && enabled),
   });

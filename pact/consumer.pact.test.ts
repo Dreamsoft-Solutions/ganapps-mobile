@@ -399,6 +399,32 @@ describe('mobile to server contract', () => {
       });
   });
 
+  it('issues an expiring friend code', async () => {
+    await pact
+      .addInteraction()
+      .given('a user can share an expiring friend code')
+      .uponReceiving('a mobile expiring friend code request')
+      .withRequest('POST', '/api/v1/friends/invites', (request) => {
+        request.headers(authHeaders);
+      })
+      .willRespondWith(201, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 201,
+          data: {
+            code: regex('^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{4}-[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{4}$', '7K3M-Q9XD'),
+            expiresAt: string('2026-12-13T08:00:00.000Z'),
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { friendsAPI } = await client(url, true);
+        const result = await friendsAPI.createInvite();
+        expect(result).toEqual({ code: '7K3M-Q9XD', expiresAt: '2026-12-13T08:00:00.000Z' });
+        expect(isValidFriendCode(result.code)).toBe(true);
+      });
+  });
+
   it('requests a short-lived Chat socket ticket', async () => {
     await pact
       .addInteraction()
