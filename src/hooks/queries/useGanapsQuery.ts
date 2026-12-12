@@ -1,6 +1,7 @@
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { ganapsAPI } from '@/api/endpoints/ganaps';
 import { useAuthStore } from '@/store/auth.store';
+import { useFeatureFlag } from '../useFeatureFlag';
 import type { FormBlock, FormBlockScope, GanapDetail } from '@/types/ganap.types';
 
 export interface GanapListFilters {
@@ -16,6 +17,9 @@ export const ganapQueryKeys = {
   lists: () => [...ganapQueryKeys.all, 'list'] as const,
   list: (filters?: GanapListFilters) => [...ganapQueryKeys.lists(), filters ?? {}] as const,
   infiniteList: (filters?: GanapListFilters) => [...ganapQueryKeys.lists(), 'infinite', filters ?? {}] as const,
+  /** The ranked Home feed; under `lists` so like, save and join invalidations refresh it too. */
+  ranked: (source: 'guest' | 'walk', filters?: GanapListFilters) =>
+    [...ganapQueryKeys.lists(), 'ranked', source, filters ?? {}] as const,
   detail: (ganapId: string) => [...ganapQueryKeys.all, 'detail', ganapId] as const,
   formBlocks: (ganapId: string, scope: FormBlockScope) =>
     [...ganapQueryKeys.detail(ganapId), 'form-blocks', scope] as const,
@@ -25,19 +29,23 @@ export const ganapQueryKeys = {
 /**
  * Fetches one Ganap's detail.
  *
+ * A guest (no session) may read it while `feature_public_home` is on. Its copy has its own key,
+ * so the public view, without the caller's registration, is never shown after signing in.
+ *
  * @param ganapId - Id of the Ganap; the query stays idle while this is empty
  * @returns The TanStack query result for the Ganap detail
  */
 export function useGanapDetailQuery(ganapId: string): UseQueryResult<GanapDetail, Error> {
   const token = useAuthStore((s) => s.token);
+  const guestHome: boolean = useFeatureFlag('feature_public_home');
 
   return useQuery<GanapDetail, Error>({
-    queryKey: ganapQueryKeys.detail(ganapId),
+    queryKey: token ? ganapQueryKeys.detail(ganapId) : [...ganapQueryKeys.detail(ganapId), 'guest'],
     queryFn: () => ganapsAPI.getById(ganapId),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: 1,
-    enabled: !!ganapId && !!token,
+    enabled: !!ganapId && (!!token || guestHome),
   });
 }
 

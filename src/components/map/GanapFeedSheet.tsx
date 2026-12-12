@@ -7,6 +7,7 @@ import { X, ZoomIn } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Pressable, View } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
 import type { SharedValue } from 'react-native-reanimated';
 import { Empty } from '@/components/common/Empty';
 import { ErrorView } from '@/components/common/Error';
@@ -65,6 +66,18 @@ export interface GanapFeedSheetProps {
    */
   onClose: () => void;
   onZoomToCluster: (target: ClusterZoomTarget) => void;
+  /** Home's ranked feed (v2), when it shows the list; `null` keeps today's sheet. */
+  ranked?: RankedSheet | null;
+}
+
+/** How the sheet reads while it is Home's ranked feed. */
+export interface RankedSheet {
+  /** The browse title, from the point the server ranked around. */
+  title: string;
+  /** "Discover weekly": the best-ranked Ganaps starting within seven days; empty hides the row. */
+  weekly: GanapListItem[];
+  /** True while the ranked list is Home itself: it cannot be swiped away or closed. */
+  persistent: boolean;
 }
 
 /** Icon size of the header's zoom-in and close buttons, in points. */
@@ -82,6 +95,8 @@ interface FeedSheetHeaderProps {
   mode: FeedSheetMode;
   onZoomIn: () => void;
   onClose: () => void;
+  /** Hides the close button while the sheet is Home itself. */
+  canClose: boolean;
 }
 
 /**
@@ -101,7 +116,7 @@ interface FeedSheetHeaderProps {
  * @param props - The title, the current mode, and the two actions
  * @returns The handle
  */
-function FeedSheetHeader({ title, mode, onZoomIn, onClose }: FeedSheetHeaderProps): ReactElement {
+function FeedSheetHeader({ title, mode, onZoomIn, onClose, canClose }: FeedSheetHeaderProps): ReactElement {
   const theme = useResolvedTheme();
 
   return (
@@ -124,9 +139,11 @@ function FeedSheetHeader({ title, mode, onZoomIn, onClose }: FeedSheetHeaderProp
               <ZoomIn size={HEADER_ACTION_ICON_SIZE} color={Colors[theme]['primary-text']} />
             </Pressable>
           )}
-          <IconButton size="sm" accessibilityLabel="Close events list" onPress={onClose}>
-            <X size={HEADER_ACTION_ICON_SIZE} color={Colors[theme].foreground} />
-          </IconButton>
+          {canClose && (
+            <IconButton size="sm" accessibilityLabel="Close events list" onPress={onClose}>
+              <X size={HEADER_ACTION_ICON_SIZE} color={Colors[theme].foreground} />
+            </IconButton>
+          )}
         </View>
       </View>
     </View>
@@ -159,6 +176,49 @@ interface FeedSheetBodyProps {
   onSelectGanap: (ganap: GanapListItem) => void;
   onEndReached: () => void;
   islandReserve: number;
+  /** Discover weekly cards, shown above the list in browse mode. */
+  weekly: GanapListItem[];
+}
+
+const WEEKLY_CARD_WIDTH = 280;
+/** One stable empty list, so the list memo does not recompute on every render. */
+const NO_WEEKLY: GanapListItem[] = [];
+
+/**
+ * "Discover weekly": a horizontal row of the week's best-ranked Ganaps above Home's list.
+ *
+ * @param props - The weekly Ganaps and the open action
+ * @returns The section
+ */
+function DiscoverWeekly({
+  ganaps,
+  onSelectGanap,
+}: {
+  ganaps: GanapListItem[];
+  onSelectGanap: (ganap: GanapListItem) => void;
+}): ReactElement {
+  return (
+    <View testID="discover-weekly" className="pb-md">
+      <Text accessibilityRole="header" className="font-allo-bold text-body-xl text-foreground">
+        Discover weekly
+      </Text>
+      <Text className="pb-sm text-label-md text-muted-foreground">
+        The best picks happening in the next seven days.
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.md }}>
+        {ganaps.map(
+          (ganap: GanapListItem): ReactElement => (
+            <View key={ganap.id} style={{ width: WEEKLY_CARD_WIDTH }}>
+              <GanapFeedCard ganap={ganap} onPress={(): void => onSelectGanap(ganap)} />
+            </View>
+          ),
+        )}
+      </ScrollView>
+      <Text accessibilityRole="header" className="pt-md font-allo-bold text-body-xl text-foreground">
+        All events
+      </Text>
+    </View>
+  );
 }
 
 /**
@@ -178,6 +238,7 @@ function FeedSheetBody({
   onSelectGanap,
   onEndReached,
   islandReserve,
+  weekly,
 }: FeedSheetBodyProps): ReactElement {
   if (mode === 'browse' && feed.isLoading) {
     return (
@@ -218,6 +279,9 @@ function FeedSheetBody({
       renderItem={({ item }: { item: GanapListItem }): ReactElement => (
         <GanapFeedCard ganap={item} onPress={(): void => onSelectGanap(item)} />
       )}
+      ListHeaderComponent={
+        mode === 'browse' && weekly.length > 0 ? <DiscoverWeekly ganaps={weekly} onSelectGanap={onSelectGanap} /> : null
+      }
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       ListFooterComponent={feed.isFetchingNextPage ? <Loading /> : null}
@@ -253,6 +317,7 @@ export function GanapFeedSheet({
   onClearSelection,
   onClose,
   onZoomToCluster,
+  ranked = null,
 }: GanapFeedSheetProps): ReactElement {
   const sheetRef = useRef<BottomSheet>(null);
 
@@ -276,13 +341,21 @@ export function GanapFeedSheet({
     [clusterIndex, selectedCluster],
   );
 
+  const weekly: GanapListItem[] = ranked?.weekly ?? NO_WEEKLY;
   const items: GanapListItem[] = useMemo((): GanapListItem[] => {
     if (mode === 'cluster') return leaves;
     if (mode === 'selected' && selectedGanap) return [selectedGanap];
-    return feed.items;
-  }, [mode, leaves, selectedGanap, feed.items]);
+    if (weekly.length === 0) return feed.items;
+    const shown = new Set(weekly.map((ganap: GanapListItem): string => ganap.id));
+    return feed.items.filter((ganap: GanapListItem): boolean => !shown.has(ganap.id));
+  }, [mode, leaves, selectedGanap, feed.items, weekly]);
 
-  const title: string = resolveFeedSheetTitle({ mode, leafCount: leaves.length, isNearbyApplied });
+  const isRankedBrowse: boolean = ranked !== null && mode === 'browse';
+  const canClose: boolean = !(isRankedBrowse && ranked?.persistent === true);
+  const title: string =
+    isRankedBrowse && ranked
+      ? ranked.title
+      : resolveFeedSheetTitle({ mode, leafCount: leaves.length, isNearbyApplied });
 
   const handleEndReached = useCallback((): void => {
     if (mode !== 'browse') return;
@@ -310,8 +383,10 @@ export function GanapFeedSheet({
   }, [clusterIndex, onZoomToCluster, onClearSelection, selectedCluster]);
 
   const renderHandle = useCallback(
-    (): ReactElement => <FeedSheetHeader title={title} mode={mode} onZoomIn={handleZoomIn} onClose={onClose} />,
-    [title, mode, handleZoomIn, onClose],
+    (): ReactElement => (
+      <FeedSheetHeader title={title} mode={mode} onZoomIn={handleZoomIn} onClose={onClose} canClose={canClose} />
+    ),
+    [title, mode, handleZoomIn, onClose, canClose],
   );
 
   return (
@@ -321,7 +396,7 @@ export function GanapFeedSheet({
       snapPoints={snapPoints}
       topInset={topOverlayHeight}
       animatedPosition={animatedPosition}
-      enablePanDownToClose
+      enablePanDownToClose={canClose}
       enableDynamicSizing={false}
       backgroundComponent={FeedSheetBackground}
       handleComponent={renderHandle}
@@ -335,6 +410,7 @@ export function GanapFeedSheet({
         onSelectGanap={onSelectGanap}
         onEndReached={handleEndReached}
         islandReserve={islandReserve}
+        weekly={weekly}
       />
     </BottomSheet>
   );

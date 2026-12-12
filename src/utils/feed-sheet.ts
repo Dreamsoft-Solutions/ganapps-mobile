@@ -97,8 +97,12 @@ export interface FeedSheetCloseInput {
 export function shouldShowFeedSheet({
   hasSelection,
   isNearbyActive,
-}: Pick<FeedSheetCloseInput, 'hasSelection' | 'isNearbyActive'>): boolean {
-  return hasSelection || isNearbyActive;
+  isRankedHome = false,
+}: Pick<FeedSheetCloseInput, 'hasSelection' | 'isNearbyActive'> & {
+  /** Home's ranked feed (v2) is the list itself, so the sheet stays up at rest. */
+  isRankedHome?: boolean;
+}): boolean {
+  return hasSelection || isNearbyActive || isRankedHome;
 }
 
 /**

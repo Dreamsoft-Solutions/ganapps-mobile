@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { authAPI } from '../src/api/endpoints/auth';
 import type { businessesAPI } from '../src/api/endpoints/businesses';
 import type { chatAPI } from '../src/api/endpoints/chat';
+import type { discoveryAPI } from '../src/api/endpoints/discovery';
 import type { friendsAPI } from '../src/api/endpoints/friends';
 import type { ganapsAPI } from '../src/api/endpoints/ganaps';
 import type { profileAPI } from '../src/api/endpoints/profile';
@@ -70,6 +71,7 @@ async function client(
   authAPI: typeof authAPI;
   businessesAPI: typeof businessesAPI;
   chatAPI: typeof chatAPI;
+  discoveryAPI: typeof discoveryAPI;
   friendsAPI: typeof friendsAPI;
   ganapsAPI: typeof ganapsAPI;
   profileAPI: typeof profileAPI;
@@ -87,11 +89,22 @@ async function client(
   const { authAPI } = await import('../src/api/endpoints/auth');
   const { businessesAPI } = await import('../src/api/endpoints/businesses');
   const { chatAPI } = await import('../src/api/endpoints/chat');
+  const { discoveryAPI } = await import('../src/api/endpoints/discovery');
   const { friendsAPI } = await import('../src/api/endpoints/friends');
   const { ganapsAPI } = await import('../src/api/endpoints/ganaps');
   const { profileAPI } = await import('../src/api/endpoints/profile');
   const { refreshAccessToken } = await import('../src/api/interceptors/refresh-token');
-  return { authAPI, businessesAPI, chatAPI, friendsAPI, ganapsAPI, profileAPI, refreshAccessToken, useAuthStore };
+  return {
+    authAPI,
+    businessesAPI,
+    chatAPI,
+    discoveryAPI,
+    friendsAPI,
+    ganapsAPI,
+    profileAPI,
+    refreshAccessToken,
+    useAuthStore,
+  };
 }
 
 beforeAll(() => {
@@ -683,6 +696,94 @@ describe('mobile to server contract', () => {
         await expect(businessesAPI.listGanaps('missing', { scope: 'upcoming', limit: 10 })).rejects.toMatchObject({
           status: 404,
         });
+      });
+  });
+  it('loads the public Home feed for a guest', async () => {
+    await pact
+      .addInteraction()
+      .given('the public Home feed has Ganaps')
+      .uponReceiving('a mobile guest Home feed request')
+      .withRequest('GET', '/api/v1/home/feed')
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            origin: { lat: number(10.7202), long: number(122.5621), label: 'Iloilo City' },
+            items: eachLike({
+              id: string('walk-ganap-1'),
+              businessId: string('business-1'),
+              businessName: string('Example Business'),
+              title: string('Walk Ganap 1'),
+              locationLat: number(10.7),
+              locationLong: number(122.5),
+              startDate: string('2100-01-01T00:00:00.000Z'),
+              tags: eachLike(string('live')),
+              registrationCount: integer(0),
+              likesCount: integer(0),
+            }),
+            pagination: { total: integer(12), nextCursor: string('eyJrIjoxfQ') },
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { discoveryAPI } = await client(url);
+        const page = await discoveryAPI.homeFeed();
+        expect(page.origin.label).toBe('Iloilo City');
+        expect(page.items[0]?.title).toBe('Walk Ganap 1');
+      });
+  });
+
+  it("loads the signed-in User's ranked Home", async () => {
+    await pact
+      .addInteraction()
+      .given('a user has upcoming Ganaps to walk')
+      .uponReceiving('a mobile ranked Home request')
+      .withRequest('GET', '/api/v1/walk', (request) => {
+        request.headers(authHeaders);
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            walkToken: string('walk-token'),
+            items: eachLike({
+              id: string('walk-ganap-1'),
+              businessName: string('Example Business'),
+              title: string('Walk Ganap 1'),
+              startDate: string('2100-01-01T00:00:00.000Z'),
+              isLiked: boolean(false),
+              isSaved: boolean(false),
+            }),
+            pagination: { nextCursor: string('eyJrIjoxfQ') },
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { discoveryAPI } = await client(url, true);
+        const page = await discoveryAPI.walk();
+        expect(page.walkToken).toBe('walk-token');
+        expect(page.items[0]?.title).toBe('Walk Ganap 1');
+      });
+  });
+
+  it('records that the signed-in User opened a Ganap from Home', async () => {
+    await pact
+      .addInteraction()
+      .given('a user is stepping through an Event Walk')
+      .uponReceiving('a mobile Home open interaction')
+      .withRequest('POST', '/api/v1/walk/interactions', (request) => {
+        request.headers(authHeaders).jsonBody({
+          ganapId: 'walk-ganap-1',
+          type: 'OPENED',
+          walkToken: fromProviderState('${walkToken}', 'walk-token'),
+        });
+      })
+      .willRespondWith(204)
+      .executeTest(async ({ url }) => {
+        const { discoveryAPI } = await client(url, true);
+        await expect(discoveryAPI.recordOpen('walk-ganap-1', 'walk-token')).resolves.toBeUndefined();
       });
   });
 });

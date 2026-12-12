@@ -82,9 +82,10 @@ export interface UseGanapsResult {
  * permission. A join that still needs the registration form waits for the form.
  *
  * @param filters - Active discovery filters; omitted means the whole catalogue
+ * @param enabled - False while another source (Home's ranked feed) shows the list
  * @returns Flattened items, paging state, and the student actions, including reporting
  */
-export function useGanaps(filters?: GanapListFilters): UseGanapsResult {
+export function useGanaps(filters?: GanapListFilters, enabled = true): UseGanapsResult {
   const { data, fetchNextPage, fetchStatus, hasNextPage, isFetchingNextPage, isLoading, error } = useInfiniteQuery<
     GanapPage,
     Error,
@@ -97,6 +98,7 @@ export function useGanaps(filters?: GanapListFilters): UseGanapsResult {
       ganapsAPI.list({ ...filters, cursor: pageParam, limit: PAGE_SIZE }),
     getNextPageParam: getNextGanapPageParam,
     initialPageParam: undefined,
+    enabled,
     /**
      * Without this a filter change empties `data`, so `isLoading` flips true and
      * the sheet swaps the list for a spinner. Holding the previous pages keeps

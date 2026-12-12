@@ -22,7 +22,7 @@ import { GlassBackdropTarget, NoGlassBackdrop, useGlassBackdropControls } from '
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
 import { ClusteredGanapMarkers } from '@/components/map/ClusteredGanapMarkers';
-import { GanapFeedSheet } from '@/components/map/GanapFeedSheet';
+import { GanapFeedSheet, type RankedSheet } from '@/components/map/GanapFeedSheet';
 import { LocateMeButton } from '@/components/map/LocateMeButton';
 import { LocationPrimingSheet } from '@/components/map/LocationPrimingSheet';
 import { MapControlsOverlay } from '@/components/map/MapControlsOverlay';
@@ -30,6 +30,7 @@ import { MapSearchBar } from '@/components/map/MapSearchBar';
 import { MAX_MAP_PITCH, MapViewControls } from '@/components/map/MapViewControls';
 import { ReducedAccuracyNotice } from '@/components/map/ReducedAccuracyNotice';
 import { TagChips } from '@/components/map/TagChips';
+import { discoveryAPI } from '@/api/endpoints/discovery';
 import { Routes } from '@/constants/routes';
 import { BorderRadius, Spacing } from '@/constants/theme';
 import { useGanapDiscovery } from '@/hooks/useGanapDiscovery';
@@ -57,6 +58,25 @@ import {
 import { MAP_OVERLAY_TOP, USER_ZOOM } from '@/utils/map-viewport';
 
 const MAPBOX_TOKEN: string = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '';
+
+const WEEK_MS: number = 7 * 24 * 60 * 60 * 1000;
+const WEEKLY_COUNT: number = 4;
+
+/**
+ * "Discover weekly": the best-ranked Ganaps of the loaded feed that start within seven days.
+ *
+ * @param items - The ranked feed, best first.
+ * @returns Up to four Ganaps, in rank order.
+ */
+function pickDiscoverWeekly(items: GanapListItem[]): GanapListItem[] {
+  const now: number = Date.now();
+  return items
+    .filter((ganap: GanapListItem): boolean => {
+      const starts: number = new Date(ganap.startDate).getTime();
+      return starts >= now && starts <= now + WEEK_MS;
+    })
+    .slice(0, WEEKLY_COUNT);
+}
 
 const ILOILO_CITY_CENTER: [number, number] = [122.5621, 10.7202];
 const CITY_ZOOM = 12;
@@ -250,7 +270,7 @@ export default function HomeScreen(): ReactElement {
   /** The Mapbox logo and attribution sit under the chips; iOS already offsets ornaments by the top safe area. */
   const ornamentTop: number = (Platform.OS === 'ios' ? 0 : insets.top) + MAP_OVERLAY_TOP;
   const discovery = useGanapDiscovery();
-  const { search, setSearch, tag, setTag, tags, map, feed, nearby } = discovery;
+  const { search, setSearch, tag, setTag, tags, map, feed, nearby, ranked } = discovery;
   const { items, isLoading, isError, failure, refetch } = map;
   const userCoords = nearby.coords;
   const isNearbyActive: boolean = nearby.isActive;
@@ -307,7 +327,21 @@ export default function HomeScreen(): ReactElement {
 
   const activeCluster: GanapClusterFeature | null = selectedClusterIndex === clusterIndex ? selectedCluster : null;
   const hasActiveSelection: boolean = selectedGanap !== null || activeCluster !== null;
-  const isFeedSheetVisible: boolean = shouldShowFeedSheet({ hasSelection: hasActiveSelection, isNearbyActive });
+  const isRankedHome: boolean = ranked.source !== 'list';
+  const isFeedSheetVisible: boolean = shouldShowFeedSheet({
+    hasSelection: hasActiveSelection,
+    isNearbyActive,
+    isRankedHome,
+  });
+  const rankedSheet = useMemo((): RankedSheet | null => {
+    if (!isRankedHome) return null;
+    const place: string | null = isNearbyApplied ? null : (ranked.origin?.label ?? null);
+    return {
+      title: ranked.source === 'walk' ? 'For you' : place ? `Events in ${place}` : 'Events near you',
+      weekly: hasActiveFilters ? [] : pickDiscoverWeekly(feed.items),
+      persistent: !isNearbyActive,
+    };
+  }, [isRankedHome, isNearbyApplied, isNearbyActive, ranked.origin, ranked.source, hasActiveFilters, feed.items]);
 
   useEffect(() => {
     if (MAPBOX_TOKEN) {
@@ -592,11 +626,14 @@ export default function HomeScreen(): ReactElement {
     if (isSelectionActiveRef.current) handleClearSelection('keep-current');
   }, [clusterIndex, handleClearSelection]);
 
+  const walkToken: string | null = ranked.walkToken;
   const handleOpenGanap = useCallback(
     (ganap: GanapListItem): void => {
+      // Opens from the signed-in walk feed its ranking; a guest has no token, so nothing is sent.
+      if (walkToken !== null) void discoveryAPI.recordOpen(ganap.id, walkToken).catch((): void => undefined);
       router.push(Routes.ganapDetail(ganap.id));
     },
-    [router],
+    [router, walkToken],
   );
 
   const handleClusterZoomIn = useCallback(
@@ -815,6 +852,7 @@ export default function HomeScreen(): ReactElement {
             onClearSelection={handleClearSelection}
             onClose={handleFeedSheetClose}
             onZoomToCluster={handleClusterZoomIn}
+            ranked={rankedSheet}
           />
         )}
       </NoGlassBackdrop>
