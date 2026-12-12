@@ -32,6 +32,8 @@ const WEEK_MS: number = 7 * 24 * 60 * 60 * 1000;
 const WEEKLY_COUNT = 4;
 /** A Discover weekly card's share of the screen width, so the next card peeks in. */
 const WEEKLY_CARD_SHARE = 0.85;
+/** Room below the carousel cards for their glass drop shadow, in dp. */
+const SHADOW_ROOM: number = Spacing.xl;
 
 /**
  * "Discover weekly": the best-ranked Ganaps of the loaded feed that start within seven days.
@@ -157,7 +159,15 @@ export function HomeFeed(): ReactElement {
             showsHorizontalScrollIndicator={false}
             decelerationRate="fast"
             snapToInterval={cardWidth + Spacing.md}
-            contentContainerStyle={{ gap: Spacing.md, paddingHorizontal: Spacing.md, alignItems: 'stretch' }}
+            // The cards' drop shadow reaches ~36dp below them, and a horizontal ScrollView clips it at its edge:
+            // pad the bottom so it fades out inside, and pull the next section back up by the same amount.
+            style={{ marginBottom: -SHADOW_ROOM }}
+            contentContainerStyle={{
+              gap: Spacing.md,
+              paddingHorizontal: Spacing.md,
+              paddingBottom: SHADOW_ROOM,
+              alignItems: 'stretch',
+            }}
           >
             {weekly.map(
               (ganap: GanapListItem): ReactElement => (
