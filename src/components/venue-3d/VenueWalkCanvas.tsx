@@ -73,6 +73,40 @@ function disposeRenderer(renderer: THREE.WebGPURenderer): void {
   }
 }
 
+/** What one measured open of the view made, held weakly so a memory run can tell what was never let go. */
+interface OpenedWalk {
+  renderer: WeakRef<THREE.WebGPURenderer>;
+  device: WeakRef<GPUDevice>;
+  session: WeakRef<WalkSession>;
+}
+
+const openedWalks: OpenedWalk[] = [];
+
+/** How many measured opens of the view there were, and how many of their objects are still in memory. */
+export interface HeldWalks {
+  opened: number;
+  renderers: number;
+  devices: number;
+  sessions: number;
+}
+
+/**
+ * Counts what earlier measured opens of the view still hold. Read it after the view closed and garbage was
+ * collected: anything above zero was not let go. Only opens with an `onReport` handler are counted.
+ *
+ * @returns The number of measured opens and of their renderers, devices and sessions still in memory
+ */
+export function heldWalks(): HeldWalks {
+  const alive = (pick: (walk: OpenedWalk) => WeakRef<object>): number =>
+    openedWalks.filter((walk: OpenedWalk): boolean => pick(walk).deref() !== undefined).length;
+  return {
+    opened: openedWalks.length,
+    renderers: alive((walk: OpenedWalk): WeakRef<object> => walk.renderer),
+    devices: alive((walk: OpenedWalk): WeakRef<object> => walk.device),
+    sessions: alive((walk: OpenedWalk): WeakRef<object> => walk.session),
+  };
+}
+
 function describeAdapter(info: GPUAdapterInfo): string {
   const parts: string[] = [info.vendor, info.architecture, info.device, info.description].filter(
     (part: string): boolean => part.length > 0,
@@ -162,6 +196,13 @@ export function VenueWalkCanvas({
       const stats: FrameStats = createFrameStats();
       const renderer = new THREE.WebGPURenderer({ antialias, canvas, context, device });
       sessionRef.current = session;
+      if (handlersRef.current.onReport) {
+        openedWalks.push({
+          renderer: new WeakRef(renderer),
+          device: new WeakRef(device),
+          session: new WeakRef(session),
+        });
+      }
       pickRef.current = (x: number, y: number): void => {
         handlersRef.current.onSelect(session.tap((x / viewWidth) * 2 - 1, 1 - (y / viewHeight) * 2));
       };
@@ -219,6 +260,10 @@ export function VenueWalkCanvas({
         void renderer.setAnimationLoop(null);
         session.dispose();
         disposeRenderer(renderer);
+        /**
+         * One device per open, destroyed here. Sharing one across opens is worse: three hangs each renderer on the
+         * device's `lost` promise, so a device that lives on keeps every closed renderer and its scene in memory.
+         */
         device.destroy();
       };
     };

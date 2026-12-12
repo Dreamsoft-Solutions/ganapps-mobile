@@ -29,7 +29,17 @@ function shade([r, g, b]: Rgb, by: number): Rgb {
   return [r * by, g * by, b * by];
 }
 
-function paint(pixel: (x: number, y: number) => Rgb): THREE.DataTexture {
+type TextureName = keyof typeof TEXTURE_SPAN;
+
+/**
+ * The painted pixels, kept for as long as the page or app lives. A venue view that opens again wraps the same
+ * pixels in a new texture, so opening and closing it does not paint, or hold, another copy.
+ */
+const painted = new Map<TextureName, Uint8Array>();
+
+function pixelsOf(name: TextureName, pixel: (x: number, y: number) => Rgb): Uint8Array {
+  const kept: Uint8Array | undefined = painted.get(name);
+  if (kept) return kept;
   const data = new Uint8Array(SIZE * SIZE * 4);
   for (let y = 0; y < SIZE; y += 1) {
     for (let x = 0; x < SIZE; x += 1) {
@@ -41,6 +51,12 @@ function paint(pixel: (x: number, y: number) => Rgb): THREE.DataTexture {
       data[at + 3] = 255;
     }
   }
+  painted.set(name, data);
+  return data;
+}
+
+function paint(name: TextureName, pixel: (x: number, y: number) => Rgb): THREE.DataTexture {
+  const data: Uint8Array = pixelsOf(name, pixel);
   const texture = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
@@ -58,7 +74,7 @@ function paintFloor(): THREE.DataTexture {
   const oak: Rgb = [201, 170, 128];
   const row = SIZE / 8;
   const plank = SIZE / 2;
-  return paint((x: number, y: number): Rgb => {
+  return paint('floor', (x: number, y: number): Rgb => {
     const rowIndex = Math.floor(y / row);
     const shifted = x + (rowIndex % 2) * (plank / 2) + rowIndex * 23;
     const plankIndex = Math.floor(shifted / plank);
@@ -79,7 +95,7 @@ function paintWall(): THREE.DataTexture {
   const rail: Rgb = [96, 124, 80];
   const plaster: Rgb = [242, 240, 230];
   const perMetre = SIZE / 3;
-  return paint((x: number, y: number): Rgb => {
+  return paint('wall', (x: number, y: number): Rgb => {
     const speck = 0.975 + noise(x, y) * 0.05;
     if (y < perMetre * 0.1) return skirting;
     if (y < perMetre) {
@@ -95,7 +111,7 @@ function paintWall(): THREE.DataTexture {
 function paintRoof(): THREE.DataTexture {
   const tile: Rgb = [233, 231, 222];
   const cell = SIZE / 2;
-  return paint((x: number, y: number): Rgb => {
+  return paint('roof', (x: number, y: number): Rgb => {
     if (x % cell < 2 || y % cell < 2) return shade(tile, 0.8);
     return shade(tile, noise(x, y) < 0.05 ? 0.86 : 1);
   });
@@ -106,13 +122,13 @@ export interface VenueTextures {
   floor: THREE.DataTexture;
   wall: THREE.DataTexture;
   roof: THREE.DataTexture;
-  /** Frees the three textures. */
+  /** Frees the three textures. The painted pixels stay for the next call. */
   dispose: () => void;
 }
 
 /**
- * Paints the venue's textures. Each is 256 pixels square, so the three together take under a megabyte
- * of memory before mipmaps.
+ * Makes the venue's textures. Each is 256 pixels square, so the three together take under a megabyte
+ * of memory before mipmaps. The pixels are painted once and shared by every call.
  *
  * @returns The textures and their `dispose`
  */
