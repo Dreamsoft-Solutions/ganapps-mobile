@@ -189,7 +189,11 @@ export default function ETicketRoute(): ReactElement {
   const used: boolean = ticket.usedAt !== null;
   const invalid: boolean = ticket.voidedAt !== null;
   const holder: string = accountName || pass.holder;
-  const canSend: boolean = friendsOn && ticket.canSend && !used && !invalid && liveTicket !== undefined;
+  // The buyer keeps one ticket for each Ganap, so only an extra one can go to a friend.
+  const hasAnother: boolean =
+    ticketsQuery.data?.some((held: HeldTicket): boolean => held.ganapId === ticket.ganapId && held.id !== ticket.id) ??
+    false;
+  const canSend: boolean = friendsOn && ticket.canSend && hasAnother && !used && !invalid && liveTicket !== undefined;
 
   return (
     <View className="flex-1 bg-background">
@@ -205,7 +209,7 @@ export default function ETicketRoute(): ReactElement {
           <View className="items-center gap-md">
             <View
               className="rounded-xl p-md"
-              style={{ backgroundColor: Colors.light.background }}
+              style={{ backgroundColor: Colors.light.card }}
               accessible
               accessibilityRole="image"
               accessibilityLabel="Door QR code. It changes every 30 seconds."
