@@ -51,6 +51,8 @@ export interface RouteTable {
   friendAddWithCode: (code: string) => Href;
   ganapDetail: (ganapId: string, returnTo?: 'my-events') => Href;
   ganapRegistration: (ganapId: string) => Href;
+  ganapTickets: (ganapId: string) => Href;
+  ticketOrder: (orderId: string) => Href;
   eventHub: (ganapId: string) => Href;
   eventChat: (ganapId: string, returnTo?: 'friends' | 'event-hub') => Href;
   friendProfile: (userId: string) => Href;
@@ -184,6 +186,18 @@ export const Routes: RouteTable = {
   ganapRegistration: (ganapId: string): Href => ({
     pathname: '/(app)/(home)/registration/[ganap-id]',
     params: { 'ganap-id': ganapId },
+  }),
+
+  /** The ticket menu of a ticketed Ganap, then its registration form when it has one. */
+  ganapTickets: (ganapId: string): Href => ({
+    pathname: '/(app)/(home)/tickets/[ganap-id]',
+    params: { 'ganap-id': ganapId },
+  }),
+
+  /** Checkout for one Order: the QR Ph code, then the payment confirmation. */
+  ticketOrder: (orderId: string): Href => ({
+    pathname: '/(app)/(home)/ticket-order/[order-id]',
+    params: { 'order-id': orderId },
   }),
 
   /**

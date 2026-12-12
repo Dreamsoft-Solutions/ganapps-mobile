@@ -43,7 +43,14 @@ export interface GanapScheduleModel {
 }
 
 /** Supported actions on the Event Details screen. */
-export type GanapAction = 'join' | 'leave' | 'complete-registration' | 'enter-hub' | 'answer-feedback' | null;
+export type GanapAction =
+  | 'join'
+  | 'buy-tickets'
+  | 'leave'
+  | 'complete-registration'
+  | 'enter-hub'
+  | 'answer-feedback'
+  | null;
 
 /** Confirmation copy for a destructive registration action. */
 export interface GanapActionConfirmation {
@@ -186,9 +193,26 @@ export function getGanapActionModel(
   now: Date,
   hasRegistrationForm: boolean,
   feedbackFormPending: boolean = false,
+  sellsTickets: boolean = false,
 ): GanapActionModel {
   const lifecycleLabel = getGanapLifecycleLabel(ganap, now);
   const registration = ganap.myRegistration;
+  const onSale: boolean = !lifecycleLabel && ganap.status === 'PUBLISHED' && now < new Date(ganap.startDate);
+  if (sellsTickets) {
+    // A ticket holder is registered by the payment; they buy more instead of leaving.
+    if (registration?.status === 'REGISTERED' || registration?.status === 'ATTENDED') {
+      const model = eventHubAction(registration.status, feedbackFormPending);
+      const secondary = model.secondary?.action === 'leave' ? null : model.secondary;
+      return {
+        ...model,
+        statusLabel: lifecycleLabel ?? model.statusLabel,
+        secondary: secondary ?? (onSale ? choice('buy-tickets', 'Buy more tickets') : null),
+      };
+    }
+    if (!registration?.status && onSale) {
+      return { statusLabel: null, primary: choice('buy-tickets', 'Buy tickets'), secondary: null };
+    }
+  }
   if (hasRegistrationForm && registration?.status === 'PENDING' && registration.registrationFormSubmittedAt === null) {
     return {
       statusLabel: lifecycleLabel ?? 'Registration incomplete',

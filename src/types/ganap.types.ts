@@ -204,6 +204,8 @@ export interface GanapDetail {
   attendanceOpenMinutesBefore: number;
   status: GanapStatus;
   requiresApproval: boolean;
+  /** Whether people get in by buying tickets instead of joining. Absent from an older server means not ticketed. */
+  isTicketed?: boolean;
   maxAttendees?: number | null;
   tags: string[];
   coverImage?: string | null;

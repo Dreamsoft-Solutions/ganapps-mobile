@@ -9,6 +9,7 @@ import type { discoveryAPI } from '../src/api/endpoints/discovery';
 import type { friendsAPI } from '../src/api/endpoints/friends';
 import type { ganapsAPI } from '../src/api/endpoints/ganaps';
 import type { profileAPI } from '../src/api/endpoints/profile';
+import type { ticketingAPI } from '../src/api/endpoints/ticketing';
 import type { refreshAccessToken } from '../src/api/interceptors/refresh-token';
 import type { useAuthStore } from '../src/store/auth.store';
 import { isValidFriendCode } from '../src/utils/friends';
@@ -75,6 +76,7 @@ async function client(
   friendsAPI: typeof friendsAPI;
   ganapsAPI: typeof ganapsAPI;
   profileAPI: typeof profileAPI;
+  ticketingAPI: typeof ticketingAPI;
   refreshAccessToken: typeof refreshAccessToken;
   useAuthStore: typeof useAuthStore;
 }> {
@@ -93,6 +95,7 @@ async function client(
   const { friendsAPI } = await import('../src/api/endpoints/friends');
   const { ganapsAPI } = await import('../src/api/endpoints/ganaps');
   const { profileAPI } = await import('../src/api/endpoints/profile');
+  const { ticketingAPI } = await import('../src/api/endpoints/ticketing');
   const { refreshAccessToken } = await import('../src/api/interceptors/refresh-token');
   return {
     authAPI,
@@ -102,6 +105,7 @@ async function client(
     friendsAPI,
     ganapsAPI,
     profileAPI,
+    ticketingAPI,
     refreshAccessToken,
     useAuthStore,
   };
@@ -785,6 +789,123 @@ describe('mobile to server contract', () => {
       .executeTest(async ({ url }) => {
         const { discoveryAPI } = await client(url, true);
         await expect(discoveryAPI.recordOpen('walk-ganap-1', 'walk-token')).resolves.toBeUndefined();
+      });
+  });
+
+  it('loads the ticket menu of a ticketed Ganap', async () => {
+    await pact
+      .addInteraction()
+      .given('a buyer can buy tickets for a Ganap')
+      .uponReceiving('a mobile ticket menu request')
+      .withRequest('GET', '/api/v1/ganaps/tix-ganap/ticket-types')
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            orderLimit: integer(4),
+            feePayer: 'BUYER',
+            types: eachLike({
+              id: string('type-1'),
+              name: string('General admission'),
+              priceMinor: integer(50000),
+              finalPriceMinor: integer(50762),
+              remaining: integer(98),
+              salesStartAt: null,
+              salesEndAt: null,
+              onSale: boolean(true),
+            }),
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ticketingAPI } = await client(url, true);
+        await expect(ticketingAPI.listTypes('tix-ganap')).resolves.toMatchObject({
+          orderLimit: 4,
+          types: [{ id: 'type-1', onSale: true }],
+        });
+      });
+  });
+
+  it('holds tickets with the registration answers and opens a QR Ph checkout', async () => {
+    await pact
+      .addInteraction()
+      .given('a buyer can buy tickets for a Ganap')
+      .uponReceiving('a mobile ticket order request with form answers')
+      .withRequest('POST', '/api/v1/ganaps/tix-ganap/ticket-orders', (request) => {
+        request.headers(authHeaders).jsonBody({
+          ticketTypeId: 'type-1',
+          quantity: 2,
+          answers: [{ formBlockId: 'block-1', textValue: 'Juan' }],
+        });
+      })
+      .willRespondWith(201, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 201,
+          data: {
+            id: string('order-1'),
+            ganapId: string('tix-ganap'),
+            ticketTypeId: string('type-1'),
+            status: 'AWAITING_PAYMENT',
+            quantity: integer(2),
+            unitPriceMinor: integer(50000),
+            feeMinor: integer(1523),
+            totalMinor: integer(101523),
+            feePayer: 'BUYER',
+            holdExpiresAt: string('2026-12-12T03:15:00.000Z'),
+            payWith: { method: 'qrph', qrCodeImage: string('data:image/png;base64,iVBORw0KGgo=') },
+            paidAt: null,
+            feeRefundable: boolean(false),
+            feeNote: string('The processing fee is not refundable.'),
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ticketingAPI } = await client(url, true);
+        await expect(
+          ticketingAPI.createOrder('tix-ganap', {
+            ticketTypeId: 'type-1',
+            quantity: 2,
+            answers: [{ formBlockId: 'block-1', textValue: 'Juan' }],
+          }),
+        ).resolves.toMatchObject({ id: 'order-1', status: 'AWAITING_PAYMENT', payWith: { method: 'qrph' } });
+      });
+  });
+
+  it('reads a paid ticket order', async () => {
+    await pact
+      .addInteraction()
+      .given('a buyer can buy tickets for a Ganap')
+      .uponReceiving('a mobile ticket order status request')
+      .withRequest('GET', '/api/v1/ticket-orders/order-1', (request) => {
+        request.headers(authHeaders);
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            id: string('order-1'),
+            ganapId: string('tix-ganap'),
+            ticketTypeId: string('type-1'),
+            status: 'PAID',
+            quantity: integer(2),
+            unitPriceMinor: integer(50000),
+            feeMinor: integer(1523),
+            totalMinor: integer(101523),
+            feePayer: 'BUYER',
+            holdExpiresAt: string('2026-12-12T03:15:00.000Z'),
+            payWith: null,
+            paidAt: string('2026-12-12T03:05:00.000Z'),
+            feeRefundable: boolean(false),
+            feeNote: string('The processing fee is not refundable.'),
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ticketingAPI } = await client(url, true);
+        await expect(ticketingAPI.getOrder('order-1')).resolves.toMatchObject({ status: 'PAID', feeRefundable: false });
       });
   });
 });
