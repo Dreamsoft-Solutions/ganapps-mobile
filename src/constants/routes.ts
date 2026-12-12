@@ -61,6 +61,7 @@ export interface RouteTable {
   directChat: (conversationId: string) => Href;
   directChatForFriend: (friend: DirectChatRouteFriend) => Href;
   attendanceScan: (ganapId: string) => Href;
+  venueWalk: Href;
   ganapFeedback: (ganapId: string, intent?: FeedbackIntent) => Href;
 }
 
@@ -293,6 +294,9 @@ export const Routes: RouteTable = {
     pathname: '/(app)/(home)/scan/[ganap-id]',
     params: { 'ganap-id': ganapId },
   }),
+
+  /** The 3D venue walk spike (ganapps-home#328), behind `feature_venue_layouts_3d`. */
+  venueWalk: { pathname: '/(app)/(home)/venue-3d' },
 
   /**
    * Builds the href for a Ganap's post-event feedback flow.

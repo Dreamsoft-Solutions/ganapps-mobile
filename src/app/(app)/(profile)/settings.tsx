@@ -1,5 +1,17 @@
 import { useRouter } from 'expo-router';
-import { Ban, FileText, LogOut, Mail, Monitor, Moon, type LucideIcon, Shield, Sun, Zap } from 'lucide-react-native';
+import {
+  Ban,
+  Box,
+  FileText,
+  LogOut,
+  Mail,
+  Monitor,
+  Moon,
+  type LucideIcon,
+  Shield,
+  Sun,
+  Zap,
+} from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { ListGroup, ListRow } from '@/components/common/ListGroup';
@@ -10,6 +22,7 @@ import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { Colors } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { useBlockedUsersQuery } from '@/hooks/queries/useModerationQuery';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
@@ -45,6 +58,7 @@ export default function SettingsScreen(): ReactElement {
   const { contentClearance } = useTabBarInsets();
   const { logout, logoutMutation } = useAuth();
   const { scrolled, onScroll } = useScrollEdge();
+  const venueWalkOn: boolean = useFeatureFlag('feature_venue_layouts_3d');
 
   const blockedCount: number = blockedUsersQuery.blockedUsers.length;
   const blockedValue: string | undefined =
@@ -103,6 +117,18 @@ export default function SettingsScreen(): ReactElement {
             }
           />
         </ListGroup>
+
+        {venueWalkOn ? (
+          <ListGroup header="Preview" footer="A test venue for trying the 3D walk on this phone.">
+            <ListRow
+              icon={Box}
+              title="3D venue walk"
+              chevron
+              accessibilityHint="Opens a test venue in 3D"
+              onPress={(): void => router.push(Routes.venueWalk)}
+            />
+          </ListGroup>
+        ) : null}
 
         <ListGroup header="Account and privacy">
           <ListRow
