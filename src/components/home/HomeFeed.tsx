@@ -157,12 +157,12 @@ export function HomeFeed(): ReactElement {
             showsHorizontalScrollIndicator={false}
             decelerationRate="fast"
             snapToInterval={cardWidth + Spacing.md}
-            contentContainerStyle={{ gap: Spacing.md, paddingHorizontal: Spacing.md }}
+            contentContainerStyle={{ gap: Spacing.md, paddingHorizontal: Spacing.md, alignItems: 'stretch' }}
           >
             {weekly.map(
               (ganap: GanapListItem): ReactElement => (
                 <View key={ganap.id} style={{ width: cardWidth }}>
-                  <GanapFeedCard ganap={ganap} onPress={(): void => openGanap(ganap)} />
+                  <GanapFeedCard ganap={ganap} fill onPress={(): void => openGanap(ganap)} />
                 </View>
               ),
             )}

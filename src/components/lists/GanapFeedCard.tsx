@@ -26,6 +26,8 @@ const POSTER_FILL = { width: '100%', height: '100%' } as const;
 export interface GanapFeedCardProps {
   ganap: GanapListItem;
   onPress: () => void;
+  /** Fills its parent's height, with the organizer row at the bottom, so cards in a row match the tallest. */
+  fill?: boolean;
 }
 
 /**
@@ -59,7 +61,7 @@ export interface GanapFeedCardProps {
  * @param props - The event to render and the tap handler
  * @returns A pressable event card
  */
-export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElement {
+export function GanapFeedCard({ ganap, onPress, fill = false }: GanapFeedCardProps): ReactElement {
   const theme = useResolvedTheme();
   const router = useRouter();
   const category: string | undefined = ganap.tags[0];
@@ -89,10 +91,15 @@ export function GanapFeedCard({ ganap, onPress }: GanapFeedCardProps): ReactElem
       onAccessibilityAction={(event: AccessibilityActionEvent): void => {
         if (event.nativeEvent.actionName === 'viewBusiness') openBusiness();
       }}
-      className="active:opacity-80"
+      className={fill ? 'flex-1 active:opacity-80' : 'active:opacity-80'}
     >
-      <Glass variant="strong" radius={BorderRadius.xl} image={cover} className="mb-sm p-md">
-        <View className="flex-row gap-sm">
+      <Glass
+        variant="strong"
+        radius={BorderRadius.xl}
+        image={cover}
+        className={fill ? 'mb-sm flex-1 p-md' : 'mb-sm p-md'}
+      >
+        <View className={fill ? 'flex-1 flex-row gap-sm' : 'flex-row gap-sm'}>
           <View className="h-28 w-28 overflow-hidden rounded-lg bg-muted">
             {ganap.coverImage ? (
               <Image
