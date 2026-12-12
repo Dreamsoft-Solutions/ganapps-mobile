@@ -258,75 +258,82 @@ function FloorMap({
     >
       {width > 0 ? (
         <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, tap)}>
-          <Animated.View style={[{ width, height }, transform]}>
-            <Svg width={width} height={height} viewBox={`0 0 ${floor.width} ${floor.height}`}>
-              <Rect width={floor.width} height={floor.height} fill={colors.muted} />
-              {floor.backgroundImageUrl ? (
-                <SvgImage
-                  href={floor.backgroundImageUrl}
-                  width={floor.width}
-                  height={floor.height}
-                  preserveAspectRatio="none"
-                  opacity={0.6}
-                />
-              ) : null}
-              {floor.elements.map((element: VenueElement): ReactElement => {
-                const spot: VenueSpot | undefined = spotByElement.get(element.id);
-                const state: SpotState | undefined = spot ? stateOf(spot) : undefined;
-                const selected: boolean = spot !== undefined && spot.ticketTypeId === selectedTypeId;
-                const w: number = element.width;
-                const h: number = element.height;
-                const fill: string = state ? fillOf(state) : element.kind === 'MARKER' ? colors.ring : colors.card;
-                const stroke: string = selected ? colors.foreground : state ? colors.card : colors['muted-foreground'];
-                const strokeWidth: number = selected ? 0.12 : 0.04;
-                const shape: ReactElement =
-                  element.kind === 'TABLE' || element.kind === 'CHAIR' || element.kind === 'MARKER' ? (
-                    <Ellipse
-                      rx={w / 2}
-                      ry={h / 2}
-                      fill={fill}
-                      fillOpacity={state ? 0.85 : 1}
-                      stroke={stroke}
-                      strokeWidth={strokeWidth}
-                    />
-                  ) : (
-                    <Rect
-                      x={-w / 2}
-                      y={-h / 2}
-                      width={w}
-                      height={h}
-                      rx={element.kind === 'FLOOR_OUTLINE' ? 0 : 0.1}
-                      fill={element.kind === 'FLOOR_OUTLINE' ? 'none' : fill}
-                      fillOpacity={state ? 0.45 : element.kind === 'PLATFORM' ? 0.7 : 0.25}
-                      stroke={stroke}
-                      strokeWidth={element.kind === 'FLOOR_OUTLINE' ? 0.12 : strokeWidth}
-                      strokeDasharray={element.kind === 'AREA' ? [0.25, 0.15] : undefined}
-                    />
+          {/* The detector sits on an untransformed view, so tap points arrive in its space, not the zoomed map's. */}
+          <View collapsable={false} style={{ width, height }}>
+            <Animated.View style={[{ width, height }, transform]}>
+              <Svg width={width} height={height} viewBox={`0 0 ${floor.width} ${floor.height}`}>
+                <Rect width={floor.width} height={floor.height} fill={colors.muted} />
+                {floor.backgroundImageUrl ? (
+                  <SvgImage
+                    href={floor.backgroundImageUrl}
+                    width={floor.width}
+                    height={floor.height}
+                    preserveAspectRatio="none"
+                    opacity={0.6}
+                  />
+                ) : null}
+                {floor.elements.map((element: VenueElement): ReactElement => {
+                  const spot: VenueSpot | undefined = spotByElement.get(element.id);
+                  const state: SpotState | undefined = spot ? stateOf(spot) : undefined;
+                  const selected: boolean = spot !== undefined && spot.ticketTypeId === selectedTypeId;
+                  const w: number = element.width;
+                  const h: number = element.height;
+                  const fill: string = state ? fillOf(state) : element.kind === 'MARKER' ? colors.ring : colors.card;
+                  const stroke: string = selected
+                    ? colors.foreground
+                    : state
+                      ? colors.card
+                      : colors['muted-foreground'];
+                  const strokeWidth: number = selected ? 0.12 : 0.04;
+                  const shape: ReactElement =
+                    element.kind === 'TABLE' || element.kind === 'CHAIR' || element.kind === 'MARKER' ? (
+                      <Ellipse
+                        rx={w / 2}
+                        ry={h / 2}
+                        fill={fill}
+                        fillOpacity={state ? 0.85 : 1}
+                        stroke={stroke}
+                        strokeWidth={strokeWidth}
+                      />
+                    ) : (
+                      <Rect
+                        x={-w / 2}
+                        y={-h / 2}
+                        width={w}
+                        height={h}
+                        rx={element.kind === 'FLOOR_OUTLINE' ? 0 : 0.1}
+                        fill={element.kind === 'FLOOR_OUTLINE' ? 'none' : fill}
+                        fillOpacity={state ? 0.45 : element.kind === 'PLATFORM' ? 0.7 : 0.25}
+                        stroke={stroke}
+                        strokeWidth={element.kind === 'FLOOR_OUTLINE' ? 0.12 : strokeWidth}
+                        strokeDasharray={element.kind === 'AREA' ? [0.25, 0.15] : undefined}
+                      />
+                    );
+                  return (
+                    <G key={element.id} transform={`translate(${element.x + w / 2} ${element.y + h / 2})`}>
+                      <G rotation={element.rotation ?? 0}>{shape}</G>
+                      {spot ? (
+                        // Text is drawn large and scaled down: Android garbles glyphs at sub-pixel font sizes.
+                        <G scale={1 / LABEL_SCALE}>
+                          <SvgText
+                            textAnchor="middle"
+                            alignmentBaseline="central"
+                            fontSize={Math.min(0.45, Math.max(0.22, h / 3)) * LABEL_SCALE}
+                            fontWeight="600"
+                            fill={colors.foreground}
+                          >
+                            {spotName(spot)}
+                          </SvgText>
+                        </G>
+                      ) : element.kind === 'MARKER' ? (
+                        <Circle r={0.05} fill={colors.card} />
+                      ) : null}
+                    </G>
                   );
-                return (
-                  <G key={element.id} transform={`translate(${element.x + w / 2} ${element.y + h / 2})`}>
-                    <G rotation={element.rotation ?? 0}>{shape}</G>
-                    {spot ? (
-                      // Text is drawn large and scaled down: Android garbles glyphs at sub-pixel font sizes.
-                      <G scale={1 / LABEL_SCALE}>
-                        <SvgText
-                          textAnchor="middle"
-                          alignmentBaseline="central"
-                          fontSize={Math.min(0.45, Math.max(0.22, h / 3)) * LABEL_SCALE}
-                          fontWeight="600"
-                          fill={colors.foreground}
-                        >
-                          {spotName(spot)}
-                        </SvgText>
-                      </G>
-                    ) : element.kind === 'MARKER' ? (
-                      <Circle r={0.05} fill={colors.card} />
-                    ) : null}
-                  </G>
-                );
-              })}
-            </Svg>
-          </Animated.View>
+                })}
+              </Svg>
+            </Animated.View>
+          </View>
         </GestureDetector>
       ) : (
         <View style={{ aspectRatio: floor.width / floor.height }} />
