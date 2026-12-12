@@ -9,6 +9,7 @@ import Mapbox, {
   Terrain,
 } from '@rnmapbox/maps';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { ArrowLeft } from 'lucide-react-native';
 import type { ComponentRef, ReactElement } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type LayoutChangeEvent, Platform, View } from 'react-native';
@@ -18,9 +19,11 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Button } from '@/components/common/Button';
 import { ErrorView } from '@/components/common/Error';
 import { Glass } from '@/components/common/Glass';
+import { IconButton } from '@/components/common/IconButton';
 import { GlassBackdropTarget, NoGlassBackdrop, useGlassBackdropControls } from '@/components/common/GlassBackdrop';
 import { Loading } from '@/components/common/Loading';
 import { Text } from '@/components/common/Text';
+import { HomeFeed } from '@/components/home/HomeFeed';
 import { ClusteredGanapMarkers } from '@/components/map/ClusteredGanapMarkers';
 import { GanapFeedSheet } from '@/components/map/GanapFeedSheet';
 import { LocateMeButton } from '@/components/map/LocateMeButton';
@@ -30,8 +33,10 @@ import { MapSearchBar } from '@/components/map/MapSearchBar';
 import { MAX_MAP_PITCH, MapViewControls } from '@/components/map/MapViewControls';
 import { ReducedAccuracyNotice } from '@/components/map/ReducedAccuracyNotice';
 import { TagChips } from '@/components/map/TagChips';
+import { discoveryAPI } from '@/api/endpoints/discovery';
 import { Routes } from '@/constants/routes';
 import { BorderRadius, Spacing } from '@/constants/theme';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useGanapDiscovery } from '@/hooks/useGanapDiscovery';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
@@ -224,8 +229,25 @@ function BuildingExtrusions({
   );
 }
 
+/** Props for {@link MapScreen}. */
+interface MapScreenProps {
+  /** Set when the map is pushed from the feed Home (v2): draws a back button beside the search bar. */
+  readonly onBack?: () => void;
+  /** Opens with the search field focused, for the feed Home's search button. */
+  readonly focusSearch?: boolean;
+}
+
 /**
- * Home screen for authenticated users.
+ * The Map tab's root: the feed Home under `feature_public_home` (v2), today's map otherwise.
+ *
+ * @returns The feed Home or the map.
+ */
+export default function HomeScreen(): ReactElement {
+  return useFeatureFlag('feature_public_home') ? <HomeFeed /> : <MapScreen />;
+}
+
+/**
+ * The map of Ganaps: the Map tab's root today, and the map the feed Home (v2) opens.
  *
  * Full-screen Mapbox map of discoverable Ganaps across Iloilo City, with a
  * floating search bar, category chips, the Nearby distance filter, and an
@@ -238,7 +260,7 @@ function BuildingExtrusions({
  *
  * @returns The map home screen
  */
-export default function HomeScreen(): ReactElement {
+export function MapScreen({ onBack, focusSearch = false }: MapScreenProps): ReactElement {
   const theme = useResolvedTheme();
   const mapHeight = useSharedValue<number>(0);
   const sheetPosition = useSharedValue<number>(-1);
@@ -250,7 +272,7 @@ export default function HomeScreen(): ReactElement {
   /** The Mapbox logo and attribution sit under the chips; iOS already offsets ornaments by the top safe area. */
   const ornamentTop: number = (Platform.OS === 'ios' ? 0 : insets.top) + MAP_OVERLAY_TOP;
   const discovery = useGanapDiscovery();
-  const { search, setSearch, tag, setTag, tags, map, feed, nearby } = discovery;
+  const { search, setSearch, tag, setTag, tags, map, feed, nearby, ranked } = discovery;
   const { items, isLoading, isError, failure, refetch } = map;
   const userCoords = nearby.coords;
   const isNearbyActive: boolean = nearby.isActive;
@@ -592,11 +614,14 @@ export default function HomeScreen(): ReactElement {
     if (isSelectionActiveRef.current) handleClearSelection('keep-current');
   }, [clusterIndex, handleClearSelection]);
 
+  const walkToken: string | null = ranked.walkToken;
   const handleOpenGanap = useCallback(
     (ganap: GanapListItem): void => {
+      // Opens from the signed-in walk feed its ranking; a guest has no token, so nothing is sent.
+      if (walkToken !== null) void discoveryAPI.recordOpen(ganap.id, walkToken).catch((): void => undefined);
       router.push(Routes.ganapDetail(ganap.id));
     },
-    [router],
+    [router, walkToken],
   );
 
   const handleClusterZoomIn = useCallback(
@@ -712,15 +737,25 @@ export default function HomeScreen(): ReactElement {
       </GlassBackdropTarget>
 
       <View className="absolute left-0 right-0" style={{ top: insets.top + 12 }} pointerEvents="box-none">
-        <View className="mx-4">
-          <MapSearchBar
-            value={search}
-            onChangeText={setSearch}
-            suggestions={items}
-            isLoadingSuggestions={hasPendingSearch}
-            isErrorSuggestions={hasSearchError}
-            onSelectSuggestion={handleSelectSearchSuggestion}
-          />
+        <View className="mx-4 flex-row items-start gap-sm">
+          {onBack ? (
+            <View className="pt-xs">
+              <IconButton variant="glass" accessibilityLabel="Back to Home" onPress={onBack}>
+                <ArrowLeft size={20} />
+              </IconButton>
+            </View>
+          ) : null}
+          <View className="flex-1">
+            <MapSearchBar
+              value={search}
+              onChangeText={setSearch}
+              suggestions={items}
+              isLoadingSuggestions={hasPendingSearch}
+              isErrorSuggestions={hasSearchError}
+              onSelectSuggestion={handleSelectSearchSuggestion}
+              autoFocus={focusSearch}
+            />
+          </View>
         </View>
         <TagChips
           tags={tags}

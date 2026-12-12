@@ -19,6 +19,7 @@ import { useEventTime } from '@/hooks/useEventTime';
 import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useGanapAction } from '@/hooks/useGanapAction';
 import { useGanaps } from '@/hooks/useGanaps';
+import { useAuthStore } from '@/store/auth.store';
 import { showToast } from '@/store/toast.store';
 import type { FriendGoingRecord, FriendUserSummary } from '@/types/friends.types';
 import type { GanapReportReceipt, ReportGanapInput } from '@/types/ganap.types';
@@ -47,6 +48,8 @@ export default function GanapDetailScreen(): ReactElement {
   const friendsGoingQuery = useFriendGoingQuery(useFeatureFlag('feature_friends', true), ganapId);
   const { join, leave, toggleLike, toggleSave, report, isJoining, isLeaving, isTogglingLike, isTogglingSave } =
     useGanaps();
+  /** A guest browsing the public Home; every action asks them to sign in first. */
+  const isGuest: boolean = useAuthStore((state) => state.token === null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
   const screenOptions: ReactElement = <Stack.Screen options={{ gestureEnabled: !isMyEventsOrigin }} />;
@@ -137,7 +140,17 @@ export default function GanapDetailScreen(): ReactElement {
     }
   };
 
+  /** Sends a guest to sign in, then back to this Ganap (login reads `returnGanapId`). */
+  const askGuestToSignIn = (): void => {
+    router.push(Routes.auth.loginForGanapShare(ganap.id));
+  };
+
   const dispatchAction = async (action: GanapAction, confirmation: GanapActionConfirmation | null): Promise<void> => {
+    if (isGuest) {
+      askGuestToSignIn();
+      return;
+    }
+
     if (action === 'enter-hub') {
       router.push(Routes.eventHub(ganap.id));
       return;
@@ -206,11 +219,19 @@ export default function GanapDetailScreen(): ReactElement {
           await Promise.all([refetch(), friendsGoingQuery.refetch(), businessQuery.refetch()]);
         }}
         onShare={handleShare}
-        onToggleLike={(): Promise<void> => toggleLike({ ganapId: ganap.id, isLiked: ganap.isLiked ?? false })}
-        onToggleSave={(): Promise<void> => toggleSave({ ganapId: ganap.id, isSaved: ganap.isSaved ?? false })}
+        onToggleLike={(): Promise<void> =>
+          isGuest
+            ? Promise.resolve(askGuestToSignIn())
+            : toggleLike({ ganapId: ganap.id, isLiked: ganap.isLiked ?? false })
+        }
+        onToggleSave={(): Promise<void> =>
+          isGuest
+            ? Promise.resolve(askGuestToSignIn())
+            : toggleSave({ ganapId: ganap.id, isSaved: ganap.isSaved ?? false })
+        }
         onPrimaryAction={handlePrimaryAction}
         onSecondaryAction={handleSecondaryAction}
-        onReport={(): void => setIsReportOpen(true)}
+        onReport={(): void => (isGuest ? askGuestToSignIn() : setIsReportOpen(true))}
       />
       <GanapReportSheet
         visible={isReportOpen}

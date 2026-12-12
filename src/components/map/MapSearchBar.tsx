@@ -18,6 +18,8 @@ interface MapSearchBarProps {
   isErrorSuggestions: boolean;
   onSelectSuggestion: (ganap: GanapListItem) => void;
   placeholder?: string;
+  /** Focuses the field on mount, for the feed Home's search button. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function MapSearchBar({
   isErrorSuggestions,
   onSelectSuggestion,
   placeholder = 'Search events...',
+  autoFocus = false,
 }: MapSearchBarProps): ReactElement {
   const [isSuggestionsVisible, setIsSuggestionsVisible] = useState<boolean>(false);
 
@@ -62,6 +65,7 @@ export function MapSearchBar({
       >
         <Search size={22} className="text-muted-foreground" />
         <TextInput
+          autoFocus={autoFocus}
           value={value}
           onChangeText={handleChangeText}
           onFocus={handleFocus}

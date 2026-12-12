@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/build/react-navigation/bottom-tabs';
 import type { LucideIcon } from 'lucide-react-native';
 import { Calendar, MessageCircle } from 'lucide-react-native';
@@ -28,6 +29,7 @@ import { Assets } from '@/constants/assets';
 import { Colors, Spacing } from '@/constants/theme';
 import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import { Routes } from '@/constants/routes';
 import { useAuthStore } from '@/store/auth.store';
 import { type TabBarState, useTabBarStore } from '@/store/tab-bar.store';
 import type { User } from '@/types/user.types';
@@ -233,6 +235,9 @@ export type AppTabBarProps = BottomTabBarProps & {
 export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppTabBarProps): ReactElement {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
+  /** A guest on the public Home: every tab but the map needs a session. */
+  const isGuest: boolean = useAuthStore((s) => s.token === null);
+  const router = useRouter();
   const theme = useResolvedTheme();
   const reduceMotion: boolean = useReducedMotion();
   const [islandWidth, setIslandWidth] = useState<number>(0);
@@ -243,9 +248,11 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
   const chatTabEnabled: boolean = eventChatEnabled || friendsEnabled;
   // The Events tab lists joined and saved Ganaps, which sit behind the interactions flag.
   const eventsTabEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
+  // v2: the first tab is the feed Home, which opens the map.
+  const feedHome: boolean = useFeatureFlag('feature_public_home');
   const tabs: TabRoute[] = TAB_ROUTES.filter(
     (tab: TabRoute): boolean => (tab.key !== 'chat' || chatTabEnabled) && (tab.key !== 'events' || eventsTabEnabled),
-  );
+  ).map((tab: TabRoute): TabRoute => (feedHome && tab.key === 'map' ? { ...tab, label: 'Home' } : tab));
   const activeIndex: number = tabs.findIndex((tab: TabRoute): boolean => tab.name === state.routes[state.index]?.name);
 
   const tabCount: number = tabs.length;
@@ -342,7 +349,11 @@ export function AppTabBar({ state, navigation, hasUnreadMessages, hidden }: AppT
             <PressableScale
               key={tab.key}
               scaleTo={0.94}
-              onPress={(): void => navigation.navigate(tab.name)}
+              onPress={(): void => {
+                // Push sign-in over Home instead of opening the tab, so Back returns to Home.
+                if (isGuest && tab.key !== 'map') router.push(Routes.auth.login);
+                else navigation.navigate(tab.name);
+              }}
               className="flex-1"
               fill
               accessibilityRole="tab"

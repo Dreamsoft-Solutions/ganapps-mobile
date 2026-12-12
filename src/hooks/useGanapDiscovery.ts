@@ -5,6 +5,7 @@ import { useGanapFilters } from './useGanapFilters';
 import { type UseGanapsResult, useGanaps } from './useGanaps';
 import { type UseGanapsMapResult, useGanapsMap } from './useGanapsMap';
 import { type UseNearbyLocationResult, useNearbyLocation } from './useNearbyLocation';
+import { type UseRankedFeedResult, useRankedFeed } from './useRankedFeed';
 
 export interface UseGanapDiscoveryResult {
   /** The composed filter object both surfaces query with. */
@@ -20,6 +21,8 @@ export interface UseGanapDiscoveryResult {
   feed: UseGanapsResult;
   /** Location permission, priming, and the nearby toggle. */
   nearby: UseNearbyLocationResult;
+  /** Which source the feed shows (guest feed, walk, or the list), its origin and walk token. */
+  ranked: Pick<UseRankedFeedResult, 'source' | 'origin' | 'walkToken'>;
 }
 
 /**
@@ -58,7 +61,23 @@ export function useGanapDiscovery(): UseGanapDiscoveryResult {
   }, [debouncedSearch, tag, isNearbyApplied, latitude, longitude]);
 
   const map = useGanapsMap(filters);
-  const feed = useGanaps(filters);
+  const rankedFeed = useRankedFeed(filters);
+  const list = useGanaps(filters, rankedFeed.source === 'list');
+  // Home ranks with the v2 feed when it applies; the actions (join, like, save) stay the list's.
+  const feed: UseGanapsResult =
+    rankedFeed.source === 'list'
+      ? list
+      : {
+          ...list,
+          items: rankedFeed.items,
+          isLoading: rankedFeed.isLoading,
+          error: rankedFeed.error,
+          failure: rankedFeed.failure,
+          hasNextPage: rankedFeed.hasNextPage,
+          fetchNextPage: rankedFeed.fetchNextPage as UseGanapsResult['fetchNextPage'],
+          isFetchingNextPage: rankedFeed.isFetchingNextPage,
+        };
+  const ranked = { source: rankedFeed.source, origin: rankedFeed.origin, walkToken: rankedFeed.walkToken };
 
-  return { filters, search, setSearch, tag, setTag, tags, map, feed, nearby };
+  return { filters, search, setSearch, tag, setTag, tags, map, feed, nearby, ranked };
 }

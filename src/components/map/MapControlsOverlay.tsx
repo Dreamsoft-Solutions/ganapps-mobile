@@ -37,7 +37,8 @@ export function MapControlsOverlay({
     const hasRoom: boolean =
       !isSheetVisible || mapHeight.value === 0 || position >= topOverlayHeight + controlHeight.value + 12;
     return { bottom, display: hasRoom ? 'flex' : 'none' };
-  });
+    // The props are plain values read inside the worklet: list them, so closing the sheet drops the controls.
+  }, [isSheetVisible, bottomReserve, topOverlayHeight]);
   return (
     <Animated.View
       testID={`map-controls-overlay-${side}`}
