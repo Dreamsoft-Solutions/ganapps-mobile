@@ -48,6 +48,8 @@ export interface RouteTable {
   businessProfile: (businessId: string, returnTo?: 'my-events') => Href;
   friendAddWithCode: (code: string) => Href;
   ganapDetail: (ganapId: string, returnTo?: 'my-events') => Href;
+  /** The short form to post a personal Ganap, or to edit one when given its id. */
+  personalGanapForm: (ganapId?: string) => Href;
   ganapRegistration: (ganapId: string) => Href;
   ganapTickets: (ganapId: string) => Href;
   ticketOrder: (orderId: string) => Href;
@@ -174,6 +176,11 @@ export const Routes: RouteTable = {
     pathname: '/(app)/(home)/[ganap-id]',
     params: returnTo === undefined ? { 'ganap-id': ganapId } : { 'ganap-id': ganapId, returnTo },
   }),
+
+  personalGanapForm: (ganapId?: string): Href =>
+    ganapId === undefined
+      ? { pathname: '/(app)/(home)/personal-event' }
+      : { pathname: '/(app)/(home)/personal-event', params: { 'ganap-id': ganapId } },
 
   /**
    * Builds the href for a Ganap's registration form.

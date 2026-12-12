@@ -15,6 +15,35 @@ export type RegistrationStatus =
   | 'ATTENDED'
   | 'EVICTED';
 
+/** Who owns a Ganap: a Business, or a User for a personal Ganap (unlisted, not verified by Ganapps). */
+export type GanapOwnerKind = 'BUSINESS' | 'PERSONAL';
+
+/** The person who owns a personal Ganap, as the server shows them. */
+export interface GanapOwner {
+  displayName: string;
+  username: string;
+  avatar: string | null;
+}
+
+/** The short form a User fills in to post or edit a personal Ganap. */
+export interface PersonalGanapInput {
+  title: string;
+  description?: string;
+  address: string;
+  locationLat: number;
+  locationLong: number;
+  /** ISO 8601 start; must be in the future. */
+  startDate: string;
+  /** ISO 8601 end; the app always sends one so the Ganap completes on its own. */
+  endDate: string;
+}
+
+/** An announcement the owner posts to everyone who joined. */
+export interface CreateAnnouncementInput {
+  title?: string;
+  content: string;
+}
+
 /** Lifecycle of a Ganap, matching the server's `GanapStatus` enum. */
 export type GanapStatus = 'DRAFT' | 'PUBLISHED' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
 
@@ -190,8 +219,16 @@ export interface GanapListItem {
  */
 export interface GanapDetail {
   id: string;
-  businessId: string;
-  businessName: string;
+  /** The owning Business; `null` on a personal Ganap. */
+  businessId: string | null;
+  /** The owning Business's name; absent on a personal Ganap. */
+  businessName?: string;
+  /** Who owns it; absent from servers before personal Ganaps, which only had Business Ganaps. */
+  ownerKind?: GanapOwnerKind;
+  /** The person who owns a personal Ganap; `null` on a Business Ganap. */
+  owner?: GanapOwner | null;
+  /** Whether the signed-in viewer owns this personal Ganap, and so may edit, cancel and announce. */
+  isMine?: boolean;
   slug: string;
   title: string;
   description: string;

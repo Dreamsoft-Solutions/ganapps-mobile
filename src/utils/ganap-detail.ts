@@ -51,6 +51,7 @@ export type GanapAction =
   | 'complete-registration'
   | 'enter-hub'
   | 'answer-feedback'
+  | 'manage'
   | null;
 
 /** Confirmation copy for a destructive registration action. */
@@ -198,6 +199,15 @@ export function getGanapActionModel(
 ): GanapActionModel {
   const lifecycleLabel = getGanapLifecycleLabel(ganap, now);
   const registration = ganap.myRegistration;
+  if (ganap.isMine === true) {
+    // The owner of a personal Ganap hosts it: they cancel it instead of leaving.
+    const open: boolean = ganap.status === 'PUBLISHED' || ganap.status === 'ONGOING';
+    return {
+      statusLabel: lifecycleLabel ?? 'Hosting',
+      primary: choice('enter-hub', 'Enter Event Hub'),
+      secondary: open ? choice('manage', 'Manage event') : null,
+    };
+  }
   const onSale: boolean = !lifecycleLabel && ganap.status === 'PUBLISHED' && now < new Date(ganap.startDate);
   if (sellsTickets) {
     // A ticket holder is registered by the payment or a friend's ticket: the ticket comes first, and Buy more
@@ -326,4 +336,28 @@ export function buildGanapShareMessage(ganap: GanapDetail, schedule: GanapSchedu
   return [ganap.title, `${schedule.dateLabel} · ${schedule.timeLabel}`, ganap.address?.trim() || null]
     .filter((line: string | null): line is string => Boolean(line))
     .join('\n');
+}
+
+/**
+ * Whether a Ganap is a personal one, owned by a person and not verified by Ganapps.
+ *
+ * @param ganap - Any Ganap shape that carries its owner kind
+ * @returns `true` for a personal Ganap; `false` for a Business Ganap or an older server's response
+ */
+export function isPersonalGanap(ganap: { ownerKind?: 'BUSINESS' | 'PERSONAL' }): boolean {
+  return ganap.ownerKind === 'PERSONAL';
+}
+
+/**
+ * The name to show for whoever hosts a Ganap: the person for a personal Ganap, else the Business.
+ *
+ * @param ganap - The Ganap's owner fields
+ * @param business - The loaded Business profile, when there is one
+ * @returns The host's display name
+ */
+export function getGanapHostName(
+  ganap: { owner?: { displayName: string } | null; businessName?: string },
+  business?: { name?: string },
+): string {
+  return ganap.owner?.displayName || business?.name || ganap.businessName || 'Event host';
 }

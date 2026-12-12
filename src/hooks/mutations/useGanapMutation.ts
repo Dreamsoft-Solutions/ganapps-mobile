@@ -17,11 +17,14 @@ import {
 import { useAuthStore } from '@/store/auth.store';
 import type {
   CheckInResult,
+  CreateAnnouncementInput,
+  GanapAnnouncement,
   GanapDetail,
   GanapListItem,
   GanapRating,
   GanapReportReceipt,
   JoinGanapResult,
+  PersonalGanapInput,
   RateGanapInput,
   ReportGanapInput,
   SubmitFeedbackInput,
@@ -611,6 +614,90 @@ export function useReportGanapMutation(): UseMutationResult<GanapReportReceipt, 
   return useMutation<GanapReportReceipt, Error, ReportGanapVariables>({
     mutationFn: ({ ganapId, input }: ReportGanapVariables): Promise<GanapReportReceipt> =>
       ganapsAPI.reportGanap(ganapId, input),
+    meta: { [SUPPRESS_GLOBAL_ERROR_TOAST_META]: true },
+  });
+}
+
+/** Variables for editing the caller's own personal Ganap. */
+export interface UpdatePersonalGanapVariables {
+  ganapId: string;
+  input: Partial<PersonalGanapInput>;
+}
+
+/** Variables for posting an announcement to a Ganap's attendees. */
+export interface CreateAnnouncementVariables {
+  ganapId: string;
+  input: CreateAnnouncementInput;
+}
+
+/**
+ * Posts a personal Ganap and refreshes the caller's lists. The form shows a failure inline, so no global toast.
+ *
+ * @returns The mutation, resolving to the new Ganap's detail
+ */
+export function useCreatePersonalGanapMutation(): UseMutationResult<GanapDetail, Error, PersonalGanapInput> {
+  const queryClient = useQueryClient();
+  return useMutation<GanapDetail, Error, PersonalGanapInput>({
+    mutationFn: (input: PersonalGanapInput): Promise<GanapDetail> => ganapsAPI.createPersonal(input),
+    onSuccess: (ganap: GanapDetail): void => {
+      queryClient.setQueryData(ganapQueryKeys.detail(ganap.id), ganap);
+      queryClient.invalidateQueries({ queryKey: profileQueryKeys.all });
+    },
+    meta: { [SUPPRESS_GLOBAL_ERROR_TOAST_META]: true },
+  });
+}
+
+/**
+ * Edits the caller's own personal Ganap. The form shows a failure inline, so no global toast.
+ *
+ * @returns The mutation, resolving to the updated detail
+ */
+export function useUpdatePersonalGanapMutation(): UseMutationResult<GanapDetail, Error, UpdatePersonalGanapVariables> {
+  const queryClient = useQueryClient();
+  return useMutation<GanapDetail, Error, UpdatePersonalGanapVariables>({
+    mutationFn: ({ ganapId, input }: UpdatePersonalGanapVariables): Promise<GanapDetail> =>
+      ganapsAPI.updatePersonal(ganapId, input),
+    onSuccess: (_ganap: GanapDetail, { ganapId }: UpdatePersonalGanapVariables): void => {
+      queryClient.invalidateQueries({ queryKey: ganapQueryKeys.detail(ganapId) });
+      queryClient.invalidateQueries({ queryKey: profileQueryKeys.all });
+    },
+    meta: { [SUPPRESS_GLOBAL_ERROR_TOAST_META]: true },
+  });
+}
+
+/**
+ * Cancels the caller's own personal Ganap and refreshes its detail and the caller's lists.
+ *
+ * @returns The mutation, keyed by Ganap id
+ */
+export function useCancelPersonalGanapMutation(): UseMutationResult<void, Error, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, string>({
+    mutationFn: (ganapId: string): Promise<void> => ganapsAPI.cancelPersonal(ganapId),
+    onSuccess: (_result: void, ganapId: string): void => {
+      queryClient.invalidateQueries({ queryKey: ganapQueryKeys.detail(ganapId) });
+      queryClient.invalidateQueries({ queryKey: profileQueryKeys.all });
+    },
+  });
+}
+
+/**
+ * Posts an announcement to a Ganap's attendees and refreshes its announcement feed.
+ *
+ * @returns The mutation, resolving to the announcement
+ */
+export function useCreateAnnouncementMutation(): UseMutationResult<
+  GanapAnnouncement,
+  Error,
+  CreateAnnouncementVariables
+> {
+  const queryClient = useQueryClient();
+  return useMutation<GanapAnnouncement, Error, CreateAnnouncementVariables>({
+    mutationFn: ({ ganapId, input }: CreateAnnouncementVariables): Promise<GanapAnnouncement> =>
+      ganapsAPI.createAnnouncement(ganapId, input),
+    onSuccess: (_announcement: GanapAnnouncement, { ganapId }: CreateAnnouncementVariables): void => {
+      queryClient.invalidateQueries({ queryKey: ganapQueryKeys.announcements(ganapId) });
+    },
     meta: { [SUPPRESS_GLOBAL_ERROR_TOAST_META]: true },
   });
 }

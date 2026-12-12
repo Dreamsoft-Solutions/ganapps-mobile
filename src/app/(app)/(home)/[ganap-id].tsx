@@ -10,9 +10,11 @@ import { Loading } from '@/components/common/Loading';
 import { EventDetailView } from '@/components/ganaps/EventDetailView';
 import { GanapReportSheet } from '@/components/ganaps/GanapReportSheet';
 import { GanapShareModal } from '@/components/ganaps/GanapShareModal';
+import { PersonalGanapManageSheet } from '@/components/ganaps/PersonalGanapManageSheet';
 import { Routes } from '@/constants/routes';
 import { Spacing } from '@/constants/theme';
 import { useBusinessDetailQuery } from '@/hooks/queries/useBusinessesQuery';
+import { useCancelPersonalGanapMutation, useCreateAnnouncementMutation } from '@/hooks/mutations/useGanapMutation';
 import { useFriendGoingQuery } from '@/hooks/queries/useFriendsQuery';
 import { useGanapDetailQuery } from '@/hooks/queries/useGanapsQuery';
 import { useEventTime } from '@/hooks/useEventTime';
@@ -21,7 +23,7 @@ import { useGanapAction } from '@/hooks/useGanapAction';
 import { useGanaps } from '@/hooks/useGanaps';
 import { showToast } from '@/store/toast.store';
 import type { FriendGoingRecord, FriendUserSummary } from '@/types/friends.types';
-import type { GanapReportReceipt, ReportGanapInput } from '@/types/ganap.types';
+import type { CreateAnnouncementInput, GanapReportReceipt, ReportGanapInput } from '@/types/ganap.types';
 import type { GanapAction, GanapActionConfirmation } from '@/utils/ganap-detail';
 import { buildGanapShareMessage, getGanapCapacityModel, getGanapScheduleModel } from '@/utils/ganap-detail';
 import { getQueryFailure } from '@/utils/query-failure';
@@ -40,7 +42,7 @@ export default function GanapDetailScreen(): ReactElement {
   const ganapQuery = useGanapDetailQuery(ganapId);
   const { data: ganap, isLoading, isRefetching, refetch } = ganapQuery;
   const failure: Error | null = getQueryFailure(ganapQuery);
-  const businessQuery = useBusinessDetailQuery(ganap?.businessId);
+  const businessQuery = useBusinessDetailQuery(ganap?.businessId ?? undefined);
   const now = useEventTime(ganap?.endDate);
   const { actionModel, isResolving } = useGanapAction(ganap, now);
   const interactionsEnabled: boolean = useFeatureFlag('feature_user_ganap_interactions', true);
@@ -49,6 +51,9 @@ export default function GanapDetailScreen(): ReactElement {
     useGanaps();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
+  const [isManageOpen, setIsManageOpen] = useState<boolean>(false);
+  const cancelPersonal = useCancelPersonalGanapMutation();
+  const announce = useCreateAnnouncementMutation();
   const screenOptions: ReactElement = <Stack.Screen options={{ gestureEnabled: !isMyEventsOrigin }} />;
 
   const handleBack = useCallback((): void => {
@@ -163,6 +168,11 @@ export default function GanapDetailScreen(): ReactElement {
       return;
     }
 
+    if (action === 'manage') {
+      setIsManageOpen(true);
+      return;
+    }
+
     if (action === 'join') {
       const result = await join(ganap.id);
       if (result.requiresForm === true) {
@@ -208,7 +218,11 @@ export default function GanapDetailScreen(): ReactElement {
         isCovered={shareUrl !== null}
         onBack={handleBack}
         onRefresh={async (): Promise<void> => {
-          await Promise.all([refetch(), friendsGoingQuery.refetch(), businessQuery.refetch()]);
+          await Promise.all([
+            refetch(),
+            friendsGoingQuery.refetch(),
+            ganap.businessId === null ? undefined : businessQuery.refetch(),
+          ]);
         }}
         onShare={handleShare}
         onToggleLike={(): Promise<void> => toggleLike({ ganapId: ganap.id, isLiked: ganap.isLiked ?? false })}
@@ -223,6 +237,28 @@ export default function GanapDetailScreen(): ReactElement {
         onClose={(): void => setIsReportOpen(false)}
         onSubmit={(input: ReportGanapInput): Promise<GanapReportReceipt> => report({ ganapId: ganap.id, input })}
       />
+      {ganap.isMine === true ? (
+        <PersonalGanapManageSheet
+          visible={isManageOpen}
+          ganapTitle={ganap.title}
+          onClose={(): void => setIsManageOpen(false)}
+          onEdit={(): void => router.push(Routes.personalGanapForm(ganap.id))}
+          onCancelEvent={async (): Promise<void> => {
+            const confirmed: boolean = await confirmAction({
+              title: 'Cancel this event?',
+              message: 'Everyone going is told it is cancelled. This cannot be undone.',
+              confirmLabel: 'Cancel event',
+              cancelLabel: 'Keep event',
+            });
+            if (!confirmed) return;
+            await cancelPersonal.mutateAsync(ganap.id);
+            showToast('success', 'Event cancelled.');
+          }}
+          onAnnounce={(input: CreateAnnouncementInput): Promise<unknown> =>
+            announce.mutateAsync({ ganapId: ganap.id, input })
+          }
+        />
+      ) : null}
       {shareUrl !== null ? (
         <GanapShareModal
           visible

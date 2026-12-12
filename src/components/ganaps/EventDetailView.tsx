@@ -10,6 +10,7 @@ import {
   Heart,
   Share2,
   Star,
+  UserRound,
   Users,
 } from 'lucide-react-native';
 import type { ReactElement } from 'react';
@@ -35,6 +36,7 @@ import type { BusinessDetail } from '@/types/business.types';
 import type { FriendUserSummary } from '@/types/friends.types';
 import type { GanapDetail } from '@/types/ganap.types';
 import type { GanapActionModel, GanapCapacityModel, GanapScheduleModel } from '@/utils/ganap-detail';
+import { getGanapHostName, isPersonalGanap } from '@/utils/ganap-detail';
 import { EVENT_DESCRIPTION_MARKDOWN_PARSER, isSafeAbsoluteMarkdownUrl } from '@/utils/markdown';
 import { EventActionBar } from './EventActionBar';
 import { EventLocationPreview } from './EventLocationPreview';
@@ -118,11 +120,23 @@ function EventDetailContent({
 }: EventDetailContentProps): ReactElement {
   const likesCount: number = ganap.likesCount ?? 0;
   const colors = Colors[theme];
+  const personal: boolean = isPersonalGanap(ganap);
+  const description: string = ganap.description.trim();
   return (
     <View className="px-md pt-lg">
       <Text className="font-allo-bold text-headline-lg" accessibilityRole="header">
         {ganap.title}
       </Text>
+
+      {personal ? (
+        <View
+          testID="event-detail-personal-label"
+          className="mt-sm flex-row items-center gap-xs self-start rounded-full border border-input px-sm py-1"
+        >
+          <UserRound size={14} color={colors['muted-foreground']} />
+          <Text className="text-label-md text-muted-foreground">Personal event · not verified by Ganapps</Text>
+        </View>
+      ) : null}
 
       {(actionModel.statusLabel || ganap.tags.length > 0) && (
         <View className="mt-sm flex-row flex-wrap gap-xs">
@@ -185,50 +199,70 @@ function EventDetailContent({
       <Text className="mt-xl font-allo-semibold text-headline-sm" accessibilityRole="header">
         Hosted by
       </Text>
-      <Link href={Routes.businessProfile(ganap.businessId)} asChild>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={`View ${organizerName} organization profile`}
-          className="mt-sm active:opacity-70"
-        >
-          <Card>
-            <View className="min-h-touch flex-row items-center gap-sm">
-              <Avatar src={business?.displayPicture} name={organizerName} size="sm" />
-              <View className="min-w-0 flex-1">
-                <Text className="font-allo-semibold text-headline-sm" numberOfLines={2}>
-                  {organizerName}
-                </Text>
-                {business?.verificationStatus === 'ACTIVE' ? (
-                  <View className="flex-row items-center gap-1">
-                    <BadgeCheck size={16} color={colors['primary-text']} />
-                    <Text className="text-body-md text-muted-foreground">Verified organizer</Text>
-                  </View>
-                ) : (
-                  <Text className="text-body-md text-muted-foreground">Event organizer</Text>
-                )}
-              </View>
-              <ChevronRight size={20} color={colors['muted-foreground']} />
+      {personal || ganap.businessId === null ? (
+        <Card className="mt-sm" testID="event-detail-personal-host">
+          <View className="min-h-touch flex-row items-center gap-sm">
+            <Avatar src={ganap.owner?.avatar} name={organizerName} size="sm" />
+            <View className="min-w-0 flex-1">
+              <Text className="font-allo-semibold text-headline-sm" numberOfLines={2}>
+                {organizerName}
+              </Text>
+              <Text className="text-body-md text-muted-foreground" numberOfLines={1}>
+                {ganap.owner?.username ? `@${ganap.owner.username} · Personal host` : 'Personal host'}
+              </Text>
             </View>
-            {organizerBio && <Text className="mt-sm text-body-md">{organizerBio}</Text>}
-          </Card>
-        </Pressable>
-      </Link>
+          </View>
+        </Card>
+      ) : (
+        <Link href={Routes.businessProfile(ganap.businessId)} asChild>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`View ${organizerName} organization profile`}
+            className="mt-sm active:opacity-70"
+          >
+            <Card>
+              <View className="min-h-touch flex-row items-center gap-sm">
+                <Avatar src={business?.displayPicture} name={organizerName} size="sm" />
+                <View className="min-w-0 flex-1">
+                  <Text className="font-allo-semibold text-headline-sm" numberOfLines={2}>
+                    {organizerName}
+                  </Text>
+                  {business?.verificationStatus === 'ACTIVE' ? (
+                    <View className="flex-row items-center gap-1">
+                      <BadgeCheck size={16} color={colors['primary-text']} />
+                      <Text className="text-body-md text-muted-foreground">Verified organizer</Text>
+                    </View>
+                  ) : (
+                    <Text className="text-body-md text-muted-foreground">Event organizer</Text>
+                  )}
+                </View>
+                <ChevronRight size={20} color={colors['muted-foreground']} />
+              </View>
+              {organizerBio && <Text className="mt-sm text-body-md">{organizerBio}</Text>}
+            </Card>
+          </Pressable>
+        </Link>
+      )}
 
-      <Text className="mt-xl font-allo-semibold text-headline-sm" accessibilityRole="header">
-        About
-      </Text>
-      <View className="mt-sm">
-        <Markdown
-          allowedImageHandlers={[]}
-          defaultImageHandler={null}
-          markdownit={EVENT_DESCRIPTION_MARKDOWN_PARSER}
-          onLinkPress={isSafeAbsoluteMarkdownUrl}
-          style={markdownStyle}
-          colorScheme={theme}
-        >
-          {ganap.description}
-        </Markdown>
-      </View>
+      {description ? (
+        <>
+          <Text className="mt-xl font-allo-semibold text-headline-sm" accessibilityRole="header">
+            About
+          </Text>
+          <View className="mt-sm">
+            <Markdown
+              allowedImageHandlers={[]}
+              defaultImageHandler={null}
+              markdownit={EVENT_DESCRIPTION_MARKDOWN_PARSER}
+              onLinkPress={isSafeAbsoluteMarkdownUrl}
+              style={markdownStyle}
+              colorScheme={theme}
+            >
+              {description}
+            </Markdown>
+          </View>
+        </>
+      ) : null}
 
       <Text className="mt-xl font-allo-semibold text-headline-sm" accessibilityRole="header">
         Location
@@ -280,7 +314,7 @@ export function EventDetailView({
   const isSaved: boolean = Boolean(ganap.isSaved);
   const likeColor: string = isLiked ? Colors[theme].like : Colors[theme].foreground;
   const saveColor: string = isSaved ? Colors[theme].save : Colors[theme].foreground;
-  const organizerName: string = business?.name || ganap.businessName;
+  const organizerName: string = getGanapHostName(ganap, business);
   const organizerBio: string | null = business?.bio?.trim() || null;
   const hasRating: boolean =
     (ganap.ratingCount ?? 0) > 0 && ganap.averageRating !== null && ganap.averageRating !== undefined;
@@ -460,7 +494,7 @@ export function EventDetailView({
           isPending={isPrimaryPending}
           onPrimaryAction={onPrimaryAction}
           onSecondaryAction={onSecondaryAction}
-          onReport={onReport}
+          onReport={ganap.isMine === true ? undefined : onReport}
           onHeight={setActionBarHeight}
         />
       ) : null}

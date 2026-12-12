@@ -26,6 +26,7 @@ type StatusTone = 'info' | 'notice' | 'warning' | 'neutral';
 /** Status labels from `getGanapActionModel` and `getGanapLifecycleLabel`, by tonal family; others are neutral. */
 const STATUS_TONES: Readonly<Record<string, StatusTone>> = {
   Going: 'info',
+  Hosting: 'info',
   Attended: 'info',
   'Event in progress': 'info',
   'Event has started': 'info',

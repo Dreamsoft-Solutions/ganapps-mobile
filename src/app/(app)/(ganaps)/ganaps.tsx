@@ -1,4 +1,5 @@
-import { Search, X } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { Plus, Search, X } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -7,8 +8,10 @@ import { Glass } from '@/components/common/Glass';
 import { IconButton } from '@/components/common/IconButton';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { JoinedEventsList, SavedEventsList } from '@/components/profile/EventsList';
+import { Routes } from '@/constants/routes';
 import { Colors, Spacing } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useScrollEdge } from '@/hooks/useScrollEdge';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
@@ -30,6 +33,8 @@ const FILTERS = [
  */
 export default function GanapsScreen(): ReactElement {
   const theme = useResolvedTheme();
+  const router = useRouter();
+  const canPostPersonal: boolean = useFeatureFlag('feature_personal_ganaps');
   const { contentClearance } = useTabBarInsets();
   const [filter, setFilter] = useState<EventsFilter>('going');
   const [search, setSearch] = useState<string>('');
@@ -40,7 +45,23 @@ export default function GanapsScreen(): ReactElement {
 
   return (
     <View className="flex-1 bg-background">
-      <ScreenHeader title="My events" centered scrolled={scrolled}>
+      <ScreenHeader
+        title="My events"
+        centered
+        scrolled={scrolled}
+        right={
+          canPostPersonal ? (
+            <IconButton
+              variant="glass"
+              accessibilityLabel="New personal event"
+              accessibilityHint="Opens a short form to post an event for your friends"
+              onPress={(): void => router.push(Routes.personalGanapForm())}
+            >
+              <Plus size={20} color={Colors[theme].foreground} />
+            </IconButton>
+          ) : undefined
+        }
+      >
         <View className="px-md pb-sm">
           <Glass variant="strong" className="h-touch flex-row items-center pl-md pr-xs">
             <Search size={18} color={muted} />

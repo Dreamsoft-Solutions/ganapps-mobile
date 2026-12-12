@@ -1018,4 +1018,135 @@ describe('mobile to server contract', () => {
         await expect(ticketingAPI.sendTicket('ticket-1', 'friend-1')).resolves.toMatchObject({ canSend: false });
       });
   });
+
+  /** A personal Ganap as the server returns it to its owner (#336). */
+  const personalGanap = (title: string, status: 'PUBLISHED' | 'CANCELLED' = 'PUBLISHED') => ({
+    id: string('personal-ganap'),
+    businessId: null,
+    ownerKind: 'PERSONAL',
+    owner: { displayName: string('Ana Reyes'), username: string('ana'), avatar: null },
+    isMine: true,
+    slug: string('p-unguessable'),
+    title,
+    description: string(''),
+    address: string('12 Mabini St, Iloilo City'),
+    locationLat: number(10.72),
+    locationLong: number(122.56),
+    startDate: string('2100-01-01T10:00:00.000Z'),
+    endDate: string('2100-01-01T13:00:00.000Z'),
+    status,
+    tags: [],
+    registrationCount: integer(1),
+  });
+
+  it('posts a personal Ganap and gets it back as its owner', async () => {
+    const input = {
+      title: "Ana's birthday",
+      address: '12 Mabini St, Iloilo City',
+      locationLat: 10.72,
+      locationLong: 122.56,
+      startDate: '2100-01-01T10:00:00.000Z',
+      endDate: '2100-01-01T13:00:00.000Z',
+    };
+    await pact
+      .addInteraction()
+      .given('a verified user can post a personal Ganap')
+      .uponReceiving('a mobile personal Ganap create request')
+      .withRequest('POST', '/api/v1/ganaps/personal', (request) => {
+        request.headers(authHeaders).jsonBody(input);
+      })
+      .willRespondWith(201, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 201,
+          data: personalGanap("Ana's birthday"),
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ganapsAPI } = await client(url, true);
+        await expect(ganapsAPI.createPersonal(input)).resolves.toMatchObject({
+          id: 'personal-ganap',
+          businessId: null,
+          ownerKind: 'PERSONAL',
+          isMine: true,
+          owner: { displayName: 'Ana Reyes' },
+        });
+      });
+  });
+
+  it('refuses a personal Ganap past the active limit', async () => {
+    const input = {
+      title: 'One too many',
+      address: '12 Mabini St, Iloilo City',
+      locationLat: 10.72,
+      locationLong: 122.56,
+      startDate: '2100-01-01T10:00:00.000Z',
+      endDate: '2100-01-01T13:00:00.000Z',
+    };
+    await pact
+      .addInteraction()
+      .given('a user is at their personal Ganap limit')
+      .uponReceiving('a mobile personal Ganap create request past the limit')
+      .withRequest('POST', '/api/v1/ganaps/personal', (request) => {
+        request.headers(authHeaders).jsonBody(input);
+      })
+      .willRespondWith(409, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: false,
+          statusCode: 409,
+          errorCode: 'PERSONAL_GANAP_LIMIT_REACHED',
+          message: string('You can have 3 active personal events at once'),
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ganapsAPI } = await client(url, true);
+        await expect(ganapsAPI.createPersonal(input)).rejects.toMatchObject({
+          errorCode: 'PERSONAL_GANAP_LIMIT_REACHED',
+          status: 409,
+        });
+      });
+  });
+
+  it('edits and cancels its own personal Ganap', async () => {
+    await pact
+      .addInteraction()
+      .given('a user owns a personal Ganap')
+      .uponReceiving('a mobile personal Ganap edit request')
+      .withRequest('PATCH', '/api/v1/ganaps/personal/personal-ganap', (request) => {
+        request.headers(authHeaders).jsonBody({ title: 'Moved to Sunday' });
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: personalGanap('Moved to Sunday'),
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ganapsAPI } = await client(url, true);
+        await expect(ganapsAPI.updatePersonal('personal-ganap', { title: 'Moved to Sunday' })).resolves.toMatchObject({
+          title: 'Moved to Sunday',
+          isMine: true,
+        });
+      });
+
+    await pact
+      .addInteraction()
+      .given('a user owns a personal Ganap')
+      .uponReceiving('a mobile personal Ganap cancel request')
+      .withRequest('POST', '/api/v1/ganaps/personal/personal-ganap/cancel', (request) => {
+        request.headers(authHeaders);
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: personalGanap('Moved to Sunday', 'CANCELLED'),
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ganapsAPI } = await client(url, true);
+        await expect(ganapsAPI.cancelPersonal('personal-ganap')).resolves.toBeUndefined();
+      });
+  });
 });

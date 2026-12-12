@@ -327,3 +327,19 @@ export function createRegistrationFormSchema(
     }
   });
 }
+
+/**
+ * The personal Ganap form's text fields; the time and place are checked by the screen, which owns their pickers.
+ * Limits match the server's `CreatePersonalGanapRequestDto`.
+ */
+export const personalGanapSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, 'Give it a name of at least 2 characters')
+    .max(120, 'Keep the name under 120 characters'),
+  address: z.string().trim().min(1, 'Say where it is').max(255, 'Keep the address under 255 characters'),
+  description: z.string().trim().max(5000, 'Keep the details under 5,000 characters'),
+});
+
+export type PersonalGanapFormData = z.infer<typeof personalGanapSchema>;
