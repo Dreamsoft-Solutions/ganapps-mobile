@@ -13,7 +13,8 @@ interface EventActionBarProps {
   onPrimaryAction: () => void | Promise<void>;
   onSecondaryAction: () => void | Promise<void>;
   /** Opens the report flow for this Ganap. */
-  onReport: () => void;
+  /** Opens the report form; omitted for the event's own host, who has nothing to report. */
+  onReport?: () => void;
   /** Reports the bar's full height, safe area included, so the page can scroll clear of it. */
   onHeight?: (height: number) => void;
 }
@@ -79,9 +80,11 @@ export function EventActionBar({
             </Button>
           </View>
         )}
-        <Button variant="link" size="sm" accessibilityHint="Opens a form to report this event" onPress={onReport}>
-          Report event
-        </Button>
+        {onReport ? (
+          <Button variant="link" size="sm" accessibilityHint="Opens a form to report this event" onPress={onReport}>
+            Report event
+          </Button>
+        ) : null}
       </Glass>
     </View>
   );

@@ -105,7 +105,9 @@ export function MyEventCard({ ganap, note, onPress, onUnsave, showOrganizer = tr
   const joined: JoinedGanap | null = isJoined(ganap) ? ganap : null;
   const status: string | null = joined ? REGISTRATION_LABELS[joined.registrationStatus] : null;
   const time: string = formatFeedEventTimeRange(ganap.startDate, ganap.endDate);
-  const viewBusinessLabel: string | null = organizer ? `View ${organizer} organization profile` : null;
+  const businessId: string | null = listed?.businessId ?? null;
+  const viewBusinessLabel: string | null =
+    organizer && businessId !== null ? `View ${organizer} organization profile` : null;
   const muted: string = Colors[theme]['on-glass-muted'];
   const saveColor: string = Colors[theme].save;
   const feedback: 'open' | 'sent' | null =
@@ -119,7 +121,7 @@ export function MyEventCard({ ganap, note, onPress, onUnsave, showOrganizer = tr
   const noteTone: string = feedback === 'open' ? 'font-allo-semibold text-primary-text' : '';
 
   const openBusiness = (): void => {
-    if (listed) router.push(Routes.businessProfile(listed.businessId, 'my-events'));
+    if (businessId !== null) router.push(Routes.businessProfile(businessId, 'my-events'));
   };
 
   return (

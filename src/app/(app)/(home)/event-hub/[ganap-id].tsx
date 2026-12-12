@@ -90,7 +90,7 @@ function EligibleEventHub({
 }: EligibleEventHubProps): ReactElement {
   const announcements: UseGanapAnnouncementsResult = useGanapAnnouncements(ganap.id, true);
   const friendsGoingQuery = useFriendGoingQuery(useFeatureFlag('feature_friends', true), ganap.id);
-  const businessQuery: UseQueryResult<BusinessDetail, Error> = useBusinessDetailQuery(ganap.businessId);
+  const businessQuery: UseQueryResult<BusinessDetail, Error> = useBusinessDetailQuery(ganap.businessId ?? undefined);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const schedule: GanapScheduleModel = getGanapScheduleModel(ganap.startDate, ganap.endDate);

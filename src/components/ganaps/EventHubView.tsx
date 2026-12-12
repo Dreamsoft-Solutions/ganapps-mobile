@@ -41,7 +41,12 @@ import type { GanapAnnouncement, GanapDetail } from '@/types/ganap.types';
 import type { AttendanceScanState } from '@/utils/attendance';
 import type { FeedbackRowState } from '@/utils/feedback';
 import { formatFeedEventTimeRange } from '@/utils/formatting';
-import { type GanapScheduleModel, getAttendanceEstimate, getGanapLifecycleLabel } from '@/utils/ganap-detail';
+import {
+  type GanapScheduleModel,
+  getAttendanceEstimate,
+  getGanapHostName,
+  getGanapLifecycleLabel,
+} from '@/utils/ganap-detail';
 import { AnnouncementFeed } from './AnnouncementFeed';
 import { AttendanceScanRow } from './AttendanceScanRow';
 import { DetailRow, EventCover, FriendsGoingRow, RowDivider, StatusBadge, TagChip } from './EventParts';
@@ -331,7 +336,8 @@ export function EventHubView({
   const [collapsed, setCollapsed] = useState<boolean>(false);
   const chatEnabled: boolean = ganap.isChatEnabled !== false;
   const address: string | null = ganap.address?.trim() || null;
-  const organizerName: string = business?.name || ganap.businessName;
+  const organizerName: string = getGanapHostName(ganap, business);
+  const businessId: string | null = ganap.businessId;
   const lifecycleLabel: string | null = getGanapLifecycleLabel(ganap, now);
   const hasScanRow: boolean = scanState !== 'hidden';
   const hasFeedbackRow: boolean = feedbackState.kind !== 'hidden';
@@ -391,17 +397,23 @@ export function EventHubView({
             <Text className="font-allo-semibold text-headline-sm" accessibilityRole="header">
               Updates
             </Text>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={`From ${organizerName}. View organization profile`}
-              hitSlop={12}
-              onPress={(): void => router.push(Routes.businessProfile(ganap.businessId))}
-              className="min-w-0 flex-1 active:opacity-70"
-            >
-              <Text className="text-right text-label-md text-muted-foreground" numberOfLines={1}>
-                from <Text className="font-allo-semibold text-label-md text-primary-text">{organizerName}</Text>
+            {businessId === null ? (
+              <Text className="min-w-0 flex-1 text-right text-label-md text-muted-foreground" numberOfLines={1}>
+                from <Text className="font-allo-semibold text-label-md">{organizerName}</Text>
               </Text>
-            </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`From ${organizerName}. View organization profile`}
+                hitSlop={12}
+                onPress={(): void => router.push(Routes.businessProfile(businessId))}
+                className="min-w-0 flex-1 active:opacity-70"
+              >
+                <Text className="text-right text-label-md text-muted-foreground" numberOfLines={1}>
+                  from <Text className="font-allo-semibold text-label-md text-primary-text">{organizerName}</Text>
+                </Text>
+              </Pressable>
+            )}
           </View>
           <UpdatesSection
             announcements={announcements}

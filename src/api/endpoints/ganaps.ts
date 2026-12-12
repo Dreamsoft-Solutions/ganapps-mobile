@@ -1,6 +1,7 @@
 import type {
   CheckInInput,
   CheckInResult,
+  CreateAnnouncementInput,
   FormBlock,
   FormBlockScope,
   GanapAnnouncement,
@@ -11,6 +12,7 @@ import type {
   GanapRating,
   GanapReportReceipt,
   JoinGanapResult,
+  PersonalGanapInput,
   RateGanapInput,
   ReportGanapInput,
   SubmitFeedbackInput,
@@ -188,4 +190,44 @@ export const ganapsAPI = {
    */
   reportGanap: (ganapId: string, input: ReportGanapInput): Promise<GanapReportReceipt> =>
     axiosInstance.post<GanapReportReceipt>(`/ganaps/${ganapId}/report`, input).then((res) => res.data),
+
+  /**
+   * Posts a personal Ganap: unlisted, reached only by its link or join QR, with the poster going.
+   *
+   * @param input - Title, place and time
+   * @returns The new Ganap's detail
+   * @example
+   * await ganapsAPI.createPersonal({ title: "Ana's birthday", address: '12 Mabini St, Iloilo City',
+   *   locationLat: 10.72, locationLong: 122.56, startDate: '2026-12-20T10:00:00.000Z', endDate: '2026-12-20T14:00:00.000Z' });
+   */
+  createPersonal: (input: PersonalGanapInput): Promise<GanapDetail> =>
+    axiosInstance.post<GanapDetail>('/ganaps/personal', input).then((res) => res.data),
+
+  /**
+   * Changes the caller's own personal Ganap.
+   *
+   * @param ganapId - The personal Ganap
+   * @param input - The fields to change
+   * @returns The updated detail
+   */
+  updatePersonal: (ganapId: string, input: Partial<PersonalGanapInput>): Promise<GanapDetail> =>
+    axiosInstance.patch<GanapDetail>(`/ganaps/personal/${ganapId}`, input).then((res) => res.data),
+
+  /**
+   * Cancels the caller's own personal Ganap; everyone who joined is told.
+   *
+   * @param ganapId - The personal Ganap
+   */
+  cancelPersonal: (ganapId: string): Promise<void> =>
+    axiosInstance.post<void>(`/ganaps/personal/${ganapId}/cancel`).then((): void => undefined),
+
+  /**
+   * Posts an announcement to everyone who joined; the owner of a personal Ganap may do this.
+   *
+   * @param ganapId - The Ganap
+   * @param input - Optional title and the message
+   * @returns The announcement as attendees will see it
+   */
+  createAnnouncement: (ganapId: string, input: CreateAnnouncementInput): Promise<GanapAnnouncement> =>
+    axiosInstance.post<GanapAnnouncement>(`/ganaps/${ganapId}/announcements`, input).then((res) => res.data),
 };

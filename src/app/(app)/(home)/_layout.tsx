@@ -17,6 +17,7 @@ export default function HomeLayout(): ReactElement {
     <Stack screenOptions={{ headerBackTitle: 'Back' }} screenLayout={renderHomeScreen}>
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="[ganap-id]" options={{ headerShown: false }} />
+      <Stack.Screen name="personal-event" options={{ headerShown: false }} />
       <Stack.Screen name="registration/[ganap-id]" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="tickets/[ganap-id]" options={{ headerShown: false }} />
       <Stack.Screen name="ticket-order/[order-id]" options={{ headerShown: false, gestureEnabled: false }} />

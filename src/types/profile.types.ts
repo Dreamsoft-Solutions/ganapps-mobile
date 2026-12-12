@@ -1,4 +1,10 @@
-import type { GanapStatus, PostAttendanceFormPolicy, RegistrationStatus } from './ganap.types';
+import type {
+  GanapOwner,
+  GanapOwnerKind,
+  GanapStatus,
+  PostAttendanceFormPolicy,
+  RegistrationStatus,
+} from './ganap.types';
 
 /**
  * A Ganap joined by the current User.
@@ -8,8 +14,12 @@ import type { GanapStatus, PostAttendanceFormPolicy, RegistrationStatus } from '
  */
 export interface JoinedGanap {
   id: string;
-  businessId: string;
+  /** The owning Business; `null` on a personal Ganap. */
+  businessId: string | null;
+  /** The host's name: the Business, or the person who owns a personal Ganap. */
   businessName: string;
+  ownerKind?: GanapOwnerKind;
+  owner?: GanapOwner | null;
   slug: string;
   title: string;
   startDate: string;
