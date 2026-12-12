@@ -10,4 +10,7 @@ const config = getDefaultConfig(__dirname, { isCSSEnabled: true });
 // contents into a string at build time. Both are required; either alone fails.
 config.resolver.sourceExts.push('sql');
 
+/** The 3D venue web viewer (assets/venue-3d/viewer.html) ships as an asset and loads in a WebView. */
+config.resolver.assetExts.push('html');
+
 module.exports = withNativeWind(config, { input: './src/global.css' });
