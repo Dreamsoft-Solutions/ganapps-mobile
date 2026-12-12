@@ -8,6 +8,7 @@ const NOTIFICATION_DATA_KEYS: ReadonlySet<string> = new Set([
   'registrationId',
   'ganapId',
   'registrationStatus',
+  'businessId',
 ]);
 
 const NOTIFICATION_STATUSES: ReadonlySet<RegistrationStatusNotificationStatus> = new Set([
@@ -50,13 +51,23 @@ function isSafeGanapId(value: unknown): value is string {
  * Validates the supported notification data contract without accepting arbitrary URLs or fields.
  *
  * @param value - Unknown data from an Expo notification response.
- * @returns The validated registration-status data, or `null` for malformed data.
+ * @returns The validated registration-status or new-Ganap data, or `null` for malformed data.
  */
 export function parseNotificationData(value: unknown): NotificationData | null {
   if (!isRecord(value)) return null;
   if (!Object.keys(value).every((key: string): boolean => NOTIFICATION_DATA_KEYS.has(key))) return null;
-  if (value.type !== 'REGISTRATION_STATUS_UPDATED') return null;
   if (!isSafeGanapId(value.ganapId)) return null;
+  if (value.notificationId !== undefined && !isNonEmptyString(value.notificationId)) return null;
+  if (value.type === 'BUSINESS_NEW_GANAP') {
+    if (value.businessId !== undefined && !isNonEmptyString(value.businessId)) return null;
+    return {
+      type: 'BUSINESS_NEW_GANAP',
+      ganapId: value.ganapId,
+      ...(value.notificationId === undefined ? {} : { notificationId: value.notificationId }),
+      ...(value.businessId === undefined ? {} : { businessId: value.businessId }),
+    };
+  }
+  if (value.type !== 'REGISTRATION_STATUS_UPDATED') return null;
   if (
     typeof value.registrationStatus !== 'string' ||
     !NOTIFICATION_STATUSES.has(value.registrationStatus as RegistrationStatusNotificationStatus)

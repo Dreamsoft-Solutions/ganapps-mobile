@@ -1,5 +1,6 @@
 import type {
   BusinessDetail,
+  BusinessFollowSummary,
   BusinessGanapPage,
   BusinessGanapScope,
   PublicBusinessProfile,
@@ -8,6 +9,26 @@ import axiosInstance from '../axios-instance';
 
 /** Read-only Business endpoints used by attendee surfaces. */
 export const businessesAPI = {
+  /**
+   * Follows a Business so its new Ganaps reach the User as a push. Following again changes nothing.
+   *
+   * @param businessId - Business identifier.
+   * @returns The new follower count and follow state.
+   * @example
+   * await businessesAPI.follow('ckx1business'); // { followerCount: 129, isFollowing: true }
+   */
+  follow: (businessId: string): Promise<BusinessFollowSummary> =>
+    axiosInstance.put<BusinessFollowSummary>(`/businesses/${businessId}/follow`).then((res) => res.data),
+
+  /**
+   * Unfollows a Business. Unfollowing again changes nothing.
+   *
+   * @param businessId - Business identifier.
+   * @returns The new follower count and follow state.
+   */
+  unfollow: (businessId: string): Promise<BusinessFollowSummary> =>
+    axiosInstance.delete<BusinessFollowSummary>(`/businesses/${businessId}/follow`).then((res) => res.data),
+
   /**
    * Fetches one Business profile for organizer enrichment.
    *

@@ -1,5 +1,5 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, BadgeCheck, Globe, Mail, MapPin } from 'lucide-react-native';
+import { ArrowLeft, BadgeCheck, Check, Globe, Mail, MapPin, UserPlus } from 'lucide-react-native';
 import { type ReactElement, useCallback, useState } from 'react';
 import {
   BackHandler,
@@ -34,7 +34,9 @@ import {
   useBusinessDetailQuery,
   useBusinessGanapsQuery,
 } from '@/hooks/queries/useBusinessesQuery';
+import { useBusinessFollowMutation } from '@/hooks/mutations/useBusinessFollowMutation';
 import { useEventTime } from '@/hooks/useEventTime';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useTabBarInsets } from '@/hooks/useTabBarInsets';
 import { useAuthStore } from '@/store/auth.store';
@@ -59,9 +61,10 @@ function countLabel(count: number, noun: string): string {
  * The Events, Likes and Saves stats for a Business, from its Ganap totals. `–` while they load or failed.
  *
  * @param totals - The Business's totals, or `undefined` before the first page.
- * @returns The three stats for {@link ProfileStatRow}.
+ * @param followerCount - Its followers, when following Businesses is on; adds a fourth stat.
+ * @returns The stats for {@link ProfileStatRow}.
  */
-function businessStats(totals: BusinessGanapTotals | undefined): ProfileStat[] {
+function businessStats(totals: BusinessGanapTotals | undefined, followerCount?: number): ProfileStat[] {
   const stat = (key: string, label: string, noun: string, count: number | undefined): ProfileStat => ({
     key,
     label,
@@ -72,6 +75,7 @@ function businessStats(totals: BusinessGanapTotals | undefined): ProfileStat[] {
     stat('events', 'Events', 'event', totals?.ganapCount),
     stat('likes', 'Likes', 'like', totals?.likesCount),
     stat('saves', 'Saves', 'save', totals?.savesCount),
+    ...(followerCount === undefined ? [] : [stat('followers', 'Followers', 'follower', followerCount)]),
   ];
 }
 
@@ -187,6 +191,8 @@ export default function BusinessProfileScreen(): ReactElement {
   const [scope, setScope] = useState<BusinessGanapScope>('upcoming');
   const upcoming: UseBusinessGanapsQueryResult = useBusinessGanapsQuery(businessId, 'upcoming');
   const past: UseBusinessGanapsQueryResult = useBusinessGanapsQuery(businessId, 'past');
+  const followOn: boolean = useFeatureFlag('feature_business_follow');
+  const follow = useBusinessFollowMutation(businessId);
   const refetch = query.refetch;
   useFocusEffect(
     useCallback((): void => {
@@ -253,6 +259,8 @@ export default function BusinessProfileScreen(): ReactElement {
   const verified: boolean = business.verificationStatus === 'ACTIVE';
   const address: string = business.address?.trim() ?? '';
   const websiteHost: string | null = website ? new URL(website).host : null;
+  const canFollow: boolean = followOn && business.isFollowing !== undefined;
+  const following: boolean = business.isFollowing === true;
 
   return (
     <View className="flex-1 bg-background">
@@ -334,7 +342,24 @@ export default function BusinessProfileScreen(): ReactElement {
               ) : null}
             </View>
           ) : null}
-          <ProfileStatRow stats={businessStats(upcoming.totals ?? past.totals)} />
+          {canFollow ? (
+            <View className="mt-sm self-stretch">
+              <Button
+                variant={following ? 'secondary' : 'default'}
+                leftIcon={following ? <Check /> : <UserPlus />}
+                loading={follow.isPending}
+                disabled={follow.isPending}
+                accessibilityLabel={following ? `Following ${business.name}. Unfollow` : `Follow ${business.name}`}
+                accessibilityHint={following ? undefined : 'Get a notification when they post a new Ganap'}
+                onPress={(): void => follow.mutate(!following)}
+              >
+                {following ? 'Following' : 'Follow'}
+              </Button>
+            </View>
+          ) : null}
+          <ProfileStatRow
+            stats={businessStats(upcoming.totals ?? past.totals, canFollow ? business.followerCount : undefined)}
+          />
         </View>
 
         <View className="w-full max-w-3xl gap-lg self-center px-md pt-lg">
