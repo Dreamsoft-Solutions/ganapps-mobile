@@ -56,3 +56,34 @@ export interface CreateTicketOrderInput {
   /** The registration form's answers, when the Ganap has a form the buyer has not answered yet. */
   answers?: SubmitFormAnswersInput['answers'];
 }
+
+/** A ticket the caller holds (`GET /me/tickets`). */
+export interface HeldTicket {
+  id: string;
+  ganapId: string;
+  ganapTitle: string;
+  startDate: string;
+  ticketTypeId: string;
+  ticketTypeName: string;
+  issuedOffline: boolean;
+  /** Sent by a friend. */
+  received: boolean;
+  /** The buyer can still send it to a friend, once. */
+  canSend: boolean;
+  /** When it was scanned at the door. */
+  usedAt: string | null;
+  /** Refunded or voided; no longer valid. */
+  voidedAt: string | null;
+}
+
+/** The holder's door-code secret, used to draw the rotating QR offline. */
+export interface TicketCredential {
+  ticketId: string;
+  version: number;
+  /** base64url HMAC key. Kept only in secure storage. */
+  secret: string;
+  periodSeconds: number;
+  digits: number;
+  algorithm: 'HMAC-SHA256';
+  qrFormat: string;
+}

@@ -51,6 +51,9 @@ export interface RouteTable {
   ganapRegistration: (ganapId: string) => Href;
   ganapTickets: (ganapId: string) => Href;
   ticketOrder: (orderId: string) => Href;
+  myTickets: (ganapId?: string) => Href;
+  eTicket: (ticketId: string) => Href;
+  sendTicket: (ticketId: string) => Href;
   eventHub: (ganapId: string) => Href;
   eventChat: (ganapId: string, returnTo?: 'friends' | 'event-hub') => Href;
   friendProfile: (userId: string) => Href;
@@ -193,6 +196,24 @@ export const Routes: RouteTable = {
   ticketOrder: (orderId: string): Href => ({
     pathname: '/(app)/(home)/ticket-order/[order-id]',
     params: { 'order-id': orderId },
+  }),
+
+  /** Tickets the User holds: every one, or one Ganap's. */
+  myTickets: (ganapId?: string): Href => ({
+    pathname: '/(app)/(home)/my-tickets',
+    params: ganapId === undefined ? {} : { ganapId },
+  }),
+
+  /** One ticket's rotating door QR. */
+  eTicket: (ticketId: string): Href => ({
+    pathname: '/(app)/(home)/e-ticket/[ticket-id]',
+    params: { 'ticket-id': ticketId },
+  }),
+
+  /** Picks the friend an extra ticket goes to. */
+  sendTicket: (ticketId: string): Href => ({
+    pathname: '/(app)/(home)/send-ticket/[ticket-id]',
+    params: { 'ticket-id': ticketId },
   }),
 
   /**

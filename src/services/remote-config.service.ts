@@ -65,6 +65,14 @@ class RemoteConfigService {
       remoteConfig().setDefaults(this.defaults);
 
       await remoteConfig().fetchAndActivate();
+    } catch (_error) {
+      if (__DEV__) {
+        console.warn('Firebase Remote Config fetch failed, using the last activated values');
+      }
+    }
+    // Without signal the fetch fails, but Firebase keeps the values activated on an earlier run: read those, so a
+    // flag that was on stays on offline (the e-ticket must open at a door with no signal).
+    try {
       const parameterName =
         process.env.EXPO_PUBLIC_FEATURE_FLAG_REMOTE_CONFIG_PARAMETER?.trim() || DEFAULT_REMOTE_CONFIG_PARAMETER;
       const defaultFlags = parseFeatureFlagStore(remoteConfig().getValue(DEFAULT_REMOTE_CONFIG_PARAMETER).asString());
@@ -75,7 +83,7 @@ class RemoteConfigService {
       this.remoteValues = { ...defaultFlags, ...environmentFlags };
     } catch (_error) {
       if (__DEV__) {
-        console.warn('Firebase Remote Config fetch failed, using defaults and env overrides');
+        console.warn('Firebase Remote Config has no values yet, using defaults and env overrides');
       }
     }
   }

@@ -85,6 +85,7 @@ export default function TicketOrderRoute(): ReactElement {
     if (status === 'PAID' && order) {
       void queryClient.invalidateQueries({ queryKey: ganapQueryKeys.detail(order.ganapId) });
       void queryClient.invalidateQueries({ queryKey: ticketingQueryKeys.types(order.ganapId) });
+      void queryClient.invalidateQueries({ queryKey: ticketingQueryKeys.mine() });
     }
   }, [status, order, queryClient]);
 
@@ -198,8 +199,8 @@ export default function TicketOrderRoute(): ReactElement {
         style={{ paddingBottom: insets.bottom + Spacing['island-inset'] }}
       >
         {status === 'PAID' ? (
-          <Button size="lg" onPress={router.back}>
-            Back to event
+          <Button size="lg" onPress={(): void => router.replace(Routes.myTickets(order.ganapId))}>
+            View tickets
           </Button>
         ) : ended ? (
           <Button size="lg" onPress={tryAgain}>

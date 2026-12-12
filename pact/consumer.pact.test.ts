@@ -814,4 +814,103 @@ describe('mobile to server contract', () => {
         await expect(ticketingAPI.getOrder('order-1')).resolves.toMatchObject({ status: 'PAID', feeRefundable: false });
       });
   });
+  it('lists the tickets the user holds', async () => {
+    await pact
+      .addInteraction()
+      .given('a ticket holder has tickets to show and send')
+      .uponReceiving('a mobile my tickets request')
+      .withRequest('GET', '/api/v1/me/tickets', (request) => {
+        request.headers(authHeaders);
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: eachLike({
+            id: string('ticket-1'),
+            ganapId: string('tix-ganap'),
+            ganapTitle: string('Ticketed Ganap'),
+            startDate: string('2100-01-01T10:00:00.000Z'),
+            ticketTypeId: string('type-1'),
+            ticketTypeName: string('General admission'),
+            issuedOffline: boolean(false),
+            received: boolean(false),
+            canSend: boolean(true),
+            usedAt: null,
+            voidedAt: null,
+          }),
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ticketingAPI } = await client(url, true);
+        const tickets = await ticketingAPI.myTickets();
+        expect(tickets[0]).toMatchObject({ id: 'ticket-1', canSend: true, usedAt: null });
+      });
+  });
+
+  it('loads the door-code credential of a held ticket', async () => {
+    await pact
+      .addInteraction()
+      .given('a ticket holder has tickets to show and send')
+      .uponReceiving('a mobile ticket credential request')
+      .withRequest('GET', '/api/v1/tickets/ticket-1/credential', (request) => {
+        request.headers(authHeaders);
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            ticketId: string('ticket-1'),
+            version: integer(1),
+            secret: string('c2VjcmV0LXNlY3JldC1zZWNyZXQ'),
+            periodSeconds: integer(30),
+            digits: integer(8),
+            algorithm: 'HMAC-SHA256',
+            qrFormat: string('gt1.<ticketId>.<version>.<code>'),
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ticketingAPI } = await client(url, true);
+        await expect(ticketingAPI.getCredential('ticket-1')).resolves.toMatchObject({
+          ticketId: 'ticket-1',
+          periodSeconds: 30,
+          digits: 8,
+        });
+      });
+  });
+
+  it('sends an extra ticket to a friend', async () => {
+    await pact
+      .addInteraction()
+      .given('a ticket holder has tickets to show and send')
+      .uponReceiving('a mobile send ticket request')
+      .withRequest('POST', '/api/v1/tickets/ticket-1/send', (request) => {
+        request.headers(authHeaders).jsonBody({ friendUserId: 'friend-1' });
+      })
+      .willRespondWith(200, (response) => {
+        response.headers(responseHeaders).jsonBody({
+          success: true,
+          statusCode: 200,
+          data: {
+            id: string('ticket-1'),
+            ganapId: string('tix-ganap'),
+            ganapTitle: string('Ticketed Ganap'),
+            startDate: string('2100-01-01T10:00:00.000Z'),
+            ticketTypeId: string('type-1'),
+            ticketTypeName: string('General admission'),
+            issuedOffline: boolean(false),
+            received: boolean(false),
+            canSend: boolean(false),
+            usedAt: null,
+            voidedAt: null,
+          },
+        });
+      })
+      .executeTest(async ({ url }) => {
+        const { ticketingAPI } = await client(url, true);
+        await expect(ticketingAPI.sendTicket('ticket-1', 'friend-1')).resolves.toMatchObject({ canSend: false });
+      });
+  });
 });

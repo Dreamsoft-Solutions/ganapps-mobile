@@ -1,10 +1,12 @@
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { ticketingAPI } from '@/api/endpoints/ticketing';
-import type { BuyerTicketTypes, TicketOrder } from '@/types/ticketing.types';
+import { useAuthStore } from '@/store/auth.store';
+import type { BuyerTicketTypes, HeldTicket, TicketOrder } from '@/types/ticketing.types';
 
 export const ticketingQueryKeys = {
   types: (ganapId: string) => ['ticketing', 'types', ganapId] as const,
   order: (orderId: string) => ['ticketing', 'order', orderId] as const,
+  mine: () => ['ticketing', 'mine'] as const,
 };
 
 /** How often an unpaid Order is checked while the buyer pays in their banking app. */
@@ -28,5 +30,15 @@ export function useTicketOrderQuery(orderId: string): UseQueryResult<TicketOrder
     enabled: orderId.length > 0,
     refetchInterval: (query): number | false =>
       query.state.data?.status === 'AWAITING_PAYMENT' || query.state.data === undefined ? ORDER_POLL_MS : false,
+  });
+}
+
+/** Tickets the caller holds. */
+export function useMyTicketsQuery(): UseQueryResult<HeldTicket[], Error> {
+  const token: string | null = useAuthStore((state) => state.token);
+  return useQuery<HeldTicket[], Error>({
+    queryKey: ticketingQueryKeys.mine(),
+    queryFn: ticketingAPI.myTickets,
+    enabled: Boolean(token),
   });
 }
